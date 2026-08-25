@@ -62,9 +62,9 @@ Docin can be installed as a Progressive Web App in any modern browser:
 
 1. Build and serve the web version:
    ```bash
-   npm ci
-   npm run build
-   npm run preview
+   bun install
+   bun run build
+   bun run preview
    ```
 2. Open `http://localhost:4173` in Chrome, Edge, or Safari
 3. Click the **install icon** in the address bar (or use the browser menu: "Install Docin")
@@ -74,8 +74,7 @@ Docin can be installed as a Progressive Web App in any modern browser:
 
 ### Prerequisites
 
-- **Node.js 20+** (LTS recommended)
-- **npm** (comes with Node)
+- **Bun** (latest) — install via [bun.sh](https://bun.sh/)
 - **Rust stable toolchain** — install via [rustup](https://rustup.rs/) (only needed for Tauri desktop builds)
 
 **Platform-specific dependencies for Tauri:**
@@ -94,13 +93,13 @@ git clone <repo-url>
 cd Docin.MD
 
 # Install dependencies
-npm ci
+bun install
 ```
 
 ### Web Development
 
 ```bash
-npm run dev
+bun run dev
 ```
 
 Opens the Vite dev server at `http://localhost:5173` with hot module reload.
@@ -108,7 +107,7 @@ Opens the Vite dev server at `http://localhost:5173` with hot module reload.
 ### Desktop App Development
 
 ```bash
-npm run tauri dev
+bun run tauri dev
 ```
 
 Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and platform dependencies listed above.
@@ -117,17 +116,17 @@ Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and 
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start Vite dev server (web) |
-| `npm run build` | Build for production |
-| `npm run preview` | Preview production build locally |
-| `npm run tauri dev` | Start Tauri desktop app with hot reload |
-| `npm run tauri build` | Build native desktop app |
-| `npm run type-check` | Run TypeScript type checking |
-| `npm run lint` | Run ESLint |
-| `npm test` | Run unit tests (Vitest) |
-| `npm run test:watch` | Run tests in watch mode |
-| `npm run test:coverage` | Run tests with coverage |
-| `npm run test:e2e` | Run Playwright E2E tests |
+| `bun run dev` | Start Vite dev server (web) |
+| `bun run build` | Build for production |
+| `bun run preview` | Preview production build locally |
+| `bun run tauri dev` | Start Tauri desktop app with hot reload |
+| `bun run tauri build` | Build native desktop app |
+| `bun run type-check` | Run TypeScript type checking |
+| `bun run lint` | Run ESLint |
+| `bun test` | Run unit tests (Vitest) |
+| `bun run test:watch` | Run tests in watch mode |
+| `bun run test:coverage` | Run tests with coverage |
+| `bun run test:e2e` | Run Playwright E2E tests |
 
 ## Keyboard Shortcuts
 
@@ -168,10 +167,10 @@ GitHub Actions workflows are configured in `.github/workflows/`:
 ### Running CI Locally
 
 ```bash
-npm run type-check
-npm run lint
-npm test
-npm run build
+bun run type-check
+bun run lint
+bun test
+bun run build
 ```
 
 ## Testing
@@ -179,9 +178,9 @@ npm run build
 ### Unit Tests (Vitest)
 
 ```bash
-npm test                    # Run all tests
-npm run test:watch          # Watch mode
-npm run test:coverage       # With coverage
+bun test                    # Run all tests
+bun run test:watch          # Watch mode
+bun run test:coverage       # With coverage
 ```
 
 Tests cover:
@@ -195,13 +194,13 @@ Tests cover:
 ### E2E Tests (Playwright)
 
 ```bash
-npm run test:e2e
+bun run test:e2e
 ```
 
 ### Native App Testing
 
 ```bash
-npm run tauri build
+bun run tauri build
 
 # Verify build output
 ls src-tauri/target/release/bundle/
@@ -244,13 +243,13 @@ ls src-tauri/target/release/bundle/
 Contributions are welcome! Here's how to get started:
 
 1. **Fork** the repository and create a feature branch from `main`
-2. **Install** dependencies: `npm ci`
+2. **Install** dependencies: `bun install`
 3. **Make** your changes following the existing code style
 4. **Run checks** before committing:
    ```bash
-   npm run type-check
-   npm run lint
-   npm test
+   bun run type-check
+   bun run lint
+   bun test
    ```
 5. **Submit** a pull request with a clear description of the changes
 
