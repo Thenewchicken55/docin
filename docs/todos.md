@@ -7,12 +7,9 @@ let this file drift into fiction.
 
 ## P0 — finish the pull and stabilize the baseline
 
-- [ ] Confirm the uncommitted WIP (mobile preview workspace, `MenuBar readOnly`, status bar
-      changes) still behaves as intended, then either commit it as one focused commit or
-      discard it deliberately.
-- [ ] Once the WIP is safe in a commit, delete the recovery branches `backup/pre-pull-7f31762`
-      and `backup/local-20261126-081101` and drop `stash@{0}` / `stash@{1}`. Do not do this
-      before verifying the WIP, and do not push without asking.
+- [ ] The mobile WIP is committed; delete the recovery branches `backup/pre-pull-7f31762`
+      and `backup/local-20261126-081101` and drop `stash@{0}` / `stash@{1}` once you are
+      confident nothing else is needed from them.
 
 ## P1 — obvious broken behavior
 
@@ -24,6 +21,9 @@ let this file drift into fiction.
 - [ ] Route sidebar delete through the existing confirmation dialog (K11).
 - [ ] Read `files` reactively in `MenuBar` (K14).
 - [ ] Gate desktop shortcuts in mobile/read-only mode (K15).
+- [ ] Project export/import in the desktop app: `tauri-plugin-dialog` folder picker plus
+      scoped `export_project` / `import_project` Rust commands, reusing `lib/project/format.ts`
+      and the D10 format. The web transport already ships.
 
 ## P1 — decide the persistence story (K1)
 

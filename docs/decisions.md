@@ -65,6 +65,21 @@ test runner instead of Vitest, and `bun run <npm script>` shells out to the syst
 broken Node install breaks type-check/build (symptoms and fix in
 `development.md`).
 
+## D10 — Projects are a folder with `project.json`, zipped for the browser
+
+**Context:** documents only live in `localStorage` (K1), so moving work between machines or
+into git meant copy-pasting files.
+**Decision:** a project is `project.json` + `docs/**/*.md`. The metadata file holds the schema
+version, project name, ordered file list, `selectedPath` and editor settings; contents stay in
+the Markdown files, so the folder is readable and diffable without Docin. The web build
+downloads that layout as a `.zip` (`fflate`) and uses the File System Access API for direct
+folder writes where available; import accepts either a folder or a zip, replacing the
+workspace or merging into it. Tauri will reuse the same format with native folder access.
+**Consequences:** one format, two transports, and no new persistence model — import/export is
+the interchange layer, not a replacement for K1. Anything added to the format must bump
+`schemaVersion` and be handled by `parseProject`. Paths are attacker-controlled on import, so
+validation lives in `lib/project/format.ts` and is covered by tests.
+
 ## D7 — Percentage panel sizes for react-resizable-panels v4
 
 **Context:** a bug made panels collapse; v4 treats numeric `defaultSize`/`minSize` as pixels.

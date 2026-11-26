@@ -1346,6 +1346,114 @@ button {
   justify-content: flex-end;
 }
 
+/* ===== Project import / export ===== */
+
+.project-dialog {
+  max-width: 520px;
+}
+
+.project-description {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin-bottom: 16px;
+}
+
+.project-section {
+  margin-bottom: 14px;
+}
+
+.project-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.project-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.project-file-list {
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.project-file-list li {
+  padding: 2px 0;
+}
+
+.project-status {
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.project-warnings {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-left: 18px;
+  margin-bottom: 12px;
+}
+
+.project-choice {
+  border: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.project-choice legend {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.project-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.project-choice input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.project-error {
+  font-size: 12px;
+  color: var(--error);
+  margin-bottom: 12px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* ============================================
    COMMAND PALETTE (cmdk)
    ============================================ */

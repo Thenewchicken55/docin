@@ -16,7 +16,7 @@ bun run test:e2e
 built-in runner and fails in this project. If `bun run` itself is broken by the local Node
 install, call the Vitest binary directly as above.
 
-Current status (2026-11-26): 14 test files / 86 tests, all passing via
+Current status (2026-11-26): 16 test files / 105 tests, all passing via
 `bun node_modules/vitest/vitest.mjs run`; `tsc --noEmit` is clean. E2E was not run.
 
 ## Configuration
@@ -51,6 +51,7 @@ Unit tests (pure functions):
 | `src/lib/refs/figureReferences.test.ts` | figure reference factory and rendering |
 | `src/lib/images/imageSupport.test.ts` | figure entries and Markdown output |
 | `src/features/markdown/snippets.test.ts` | every snippet type |
+| `src/lib/project/format.test.ts` | project serialize/parse round-trip, path validation, bad JSON, schema version, merge collisions |
 
 Store:
 
@@ -68,6 +69,7 @@ Components:
 | `src/components/SidebarTabs.test.tsx` | explorer/outline tabs, tree interaction |
 | `src/components/linting/LintPanel.test.tsx` | rendering of lint errors |
 | `src/components/modal/CompositionModal.test.tsx` | composition output |
+| `src/components/modal/ProjectModal.test.tsx` | real zip export/import round-trip, replace vs merge, error alerts |
 | `src/components/editor/MarkdownEditor.test.tsx` | editor mount, mode toggle |
 
 E2E (`e2e/app.spec.ts`, Playwright, Chromium): title, sidebar title, menubar, status bar,

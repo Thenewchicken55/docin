@@ -94,6 +94,43 @@ describe('workspaceStore', () => {
     expect(useWorkspaceStore.getState().fontSize).toBe(20);
   });
 
+  it('defaults the project name and normalises empty names', () => {
+    expect(useWorkspaceStore.getState().projectName).toBe('Untitled project');
+    const store = useWorkspaceStore.getState();
+    store.setProjectName('  Handbook  ');
+    expect(useWorkspaceStore.getState().projectName).toBe('Handbook');
+    store.setProjectName('   ');
+    expect(useWorkspaceStore.getState().projectName).toBe('Untitled project');
+  });
+
+  it('replaces the workspace from an import', () => {
+    const store = useWorkspaceStore.getState();
+    store.replaceWorkspace(
+      [{ path: 'docs/a.md', name: 'a.md', content: '# A' }],
+      'docs/a.md',
+      'Imported'
+    );
+    const state = useWorkspaceStore.getState();
+    expect(state.files.map((file) => file.path)).toEqual(['docs/a.md']);
+    expect(state.selectedPath).toBe('docs/a.md');
+    expect(state.projectName).toBe('Imported');
+    expect(state.compositionPaths).toEqual(['docs/a.md']);
+    expect(state.isDirty).toBe(false);
+  });
+
+  it('merges imported files and renames collisions', () => {
+    const store = useWorkspaceStore.getState();
+    const existing = store.files[0];
+    const result = store.mergeWorkspace([
+      { path: existing.path, name: existing.name, content: '# Different' },
+    ]);
+    const state = useWorkspaceStore.getState();
+    expect(result.added).toBe(1);
+    expect(result.renamed).toHaveLength(1);
+    expect(state.files.some((file) => file.path === result.renamed[0].to)).toBe(true);
+    expect(state.files.find((file) => file.path === existing.path)?.content).toBe(existing.content);
+  });
+
   it('resets to initial state', () => {
     const store = useWorkspaceStore.getState();
     store.addFile('extra.md');

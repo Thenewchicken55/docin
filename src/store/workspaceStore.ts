@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DocumentFile } from '../types/workspace';
 import { starterFiles } from '../lib/files/workspace';
+import { planFileMerge, type MergeResult, type ProjectSettings } from '../lib/project/format';
 
 export type EditorMode = 'edit' | 'preview' | 'split';
 
@@ -10,6 +11,7 @@ export type Theme = 'dark' | 'light' | 'auto';
 export interface WorkspaceState {
   files: DocumentFile[];
   selectedPath: string | null;
+  projectName: string;
   compositionPaths: string[];
   editorMode: EditorMode;
   theme: Theme;
@@ -21,6 +23,7 @@ export interface WorkspaceState {
   isDirty: boolean;
 
   setSelectedPath: (path: string | null) => void;
+  setProjectName: (name: string) => void;
   addFile: (name: string) => void;
   renameFile: (oldPath: string, newName: string) => void;
   deleteFile: (path: string) => void;
@@ -33,6 +36,13 @@ export interface WorkspaceState {
   toggleAutoSave: () => void;
   setCompositionPaths: (paths: string[]) => void;
   toggleCompositionPath: (path: string) => void;
+  replaceWorkspace: (
+    files: DocumentFile[],
+    selectedPath: string | null,
+    projectName?: string
+  ) => void;
+  mergeWorkspace: (files: DocumentFile[]) => MergeResult;
+  applyProjectSettings: (settings: Partial<ProjectSettings>) => void;
   markSaved: () => void;
   reset: () => void;
 }
@@ -40,6 +50,7 @@ export interface WorkspaceState {
 const initialState = {
   files: starterFiles,
   selectedPath: starterFiles[0]?.path ?? null,
+  projectName: 'Untitled project',
   compositionPaths: starterFiles.map(f => f.path),
   editorMode: 'split' as EditorMode,
   theme: 'dark' as Theme,
@@ -57,6 +68,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       ...initialState,
 
       setSelectedPath: (path) => set({ selectedPath: path }),
+
+      setProjectName: (name) => set({ projectName: name.trim() || 'Untitled project' }),
 
       addFile: (name) => {
         const newPath = `docs/${name}`;
@@ -112,6 +125,29 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             ? state.compositionPaths.filter(p => p !== path)
             : [...state.compositionPaths, path],
         })),
+      replaceWorkspace: (files, selectedPath, projectName) =>
+        set(state => ({
+          files,
+          selectedPath:
+            selectedPath && files.some(f => f.path === selectedPath)
+              ? selectedPath
+              : files[0]?.path ?? null,
+          compositionPaths: files.map(f => f.path),
+          projectName: projectName?.trim() || state.projectName,
+          isDirty: false,
+        })),
+
+      mergeWorkspace: (files) => {
+        let result: MergeResult = { files: [], added: 0, renamed: [] };
+        set(state => {
+          result = planFileMerge(state.files, files);
+          return { files: result.files };
+        });
+        return result;
+      },
+
+      applyProjectSettings: (settings) => set(settings),
+
       markSaved: () => set({ isDirty: false, lastSaved: Date.now() }),
       reset: () => set(initialState),
     }),

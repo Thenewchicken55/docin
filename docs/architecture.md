@@ -35,6 +35,7 @@ src/components/
   toolbar/                  CollapsibleToolbar + Insert/Image/Reference variants
   linting/LintPanel.tsx     list of broken/duplicate references
   modal/CompositionModal.tsx multi-file compose, copy, download
+  modal/ProjectModal.tsx    project export/import dialog (zip or folder)
   mobile/MobileWorkspace.tsx read-only preview + file tabs under 768px
 
 src/hooks/
@@ -50,6 +51,8 @@ src/lib/
   refs/                     heading/figure reference factory + render helpers
   images/imageSupport.ts    figure entry + Markdown rendering
   workspace/composition.ts  joins selected files with blank lines
+  project/format.ts         project.json schema, serialize/parse, path validation, merge
+  project/webTransfer.ts    zip + File System Access folder transport (browser)
 
 src/features/markdown/snippets.ts  table/code/callout/checklist/link/diagram snippets
 src/styles/globals.css     all application CSS (1550+ lines, CSS variables + themes)
@@ -75,8 +78,8 @@ CodeMirror doc change
 validated against the filesystem and need not exist on disk. `addFile` always prefixes
 `docs/`; `renameFile` also moves the file to `docs/`.
 
-Store state: `files`, `selectedPath`, `compositionPaths`, `editorMode`, `theme`, `fontSize`,
-`showLineNumbers`, `wordWrap`, `autoSave`, `lastSaved`, `isDirty`.
+Store state: `files`, `selectedPath`, `projectName`, `compositionPaths`, `editorMode`, `theme`,
+`fontSize`, `showLineNumbers`, `wordWrap`, `autoSave`, `lastSaved`, `isDirty`.
 
 `selectedFile` is derived, never stored: `files.find(f => f.path === selectedPath) ?? files[0]`.
 `deleteFile` reselects the first remaining file when the active one is removed.
@@ -126,6 +129,26 @@ trim, collapse whitespace to `-`. The preview uses the same rule, so anchors and
 joins their contents with `\n\n`, and offers copy-to-clipboard and download. It performs no
 heading renumbering or reference rewriting — composition is concatenation.
 
+### Project import / export
+
+```text
+File → Export Project… / Import Project…, or the palette's "Project" group
+  → ProjectModal
+      export: serializeProject({name, files, selectedPath, settings})
+                → downloadProjectZip   (fflate, always available)
+                → writeProjectToFolder (File System Access API, Chromium)
+      import: readProjectZip / readProjectFolder
+                → parseProject → validation + warnings
+                → replaceWorkspace | mergeWorkspace (collisions renamed `-2`)
+                → applyProjectSettings
+```
+
+A project folder is `project.json` plus `docs/**/*.md`. `project.json` carries the schema
+version, project name, ordered file list, `selectedPath` and editor settings; file contents
+live only in the Markdown files. Paths are validated (`docs/` only, no absolute paths, no
+`..`) and size/count limits applied (1 MB metadata, 5 MB per file, 500 files). The Tauri build
+uses the same format; the native folder transport is not implemented yet.
+
 ### Mobile
 
 `useIsMobile()` tracks `(max-width: 767px)`. Below that breakpoint `App.tsx` renders
@@ -161,3 +184,5 @@ capability set is `core:default` only; `tauri-plugin-log` is enabled in debug bu
 | New preview element | `lib/markdown/renderer.tsx` `components` map |
 | New global style | `src/styles/globals.css` in the matching section, using CSS variables |
 | New desktop file operation | Rust command in `src-tauri/src/lib.rs`, wrapper in `lib/files/tauri.ts` |
+| New project metadata field | `lib/project/format.ts` (type, `serializeProject`, `parseProject`) + `ProjectModal` UI |
+| New project transport | `lib/project/` adapter, then call it from `ProjectModal.tsx` |

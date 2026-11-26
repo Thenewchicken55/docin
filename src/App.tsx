@@ -8,6 +8,7 @@ import { MobileWorkspace } from './components/mobile/MobileWorkspace';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
 import { CompositionModal } from './components/modal/CompositionModal';
+import { ProjectModal } from './components/modal/ProjectModal';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useWorkspaceStore } from './store/workspaceStore';
@@ -28,6 +29,7 @@ function App() {
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
+  const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -103,6 +105,8 @@ function App() {
           onNewFile={handleNewFile}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onOpenCompose={() => setIsComposeOpen(true)}
+          onImportProject={() => setProjectMode('import')}
+          onExportProject={() => setProjectMode('export')}
           readOnly={isMobile}
         />
         <div className="app-main">
@@ -149,7 +153,11 @@ function App() {
           )}
         </div>
         <StatusBar />
-        <CommandPalette onToggleSidebar={() => setSidebarVisible((v) => !v)} />
+        <CommandPalette
+          onToggleSidebar={() => setSidebarVisible((v) => !v)}
+          onImportProject={() => setProjectMode('import')}
+          onExportProject={() => setProjectMode('export')}
+        />
         <CompositionModal
           isOpen={isComposeOpen}
           onClose={() => setIsComposeOpen(false)}
@@ -157,6 +165,13 @@ function App() {
           selectedPaths={compositionPaths}
           onTogglePath={toggleCompositionPath}
         />
+        {projectMode && (
+          <ProjectModal
+            key={projectMode}
+            mode={projectMode}
+            onClose={() => setProjectMode(null)}
+          />
+        )}
         <Dialog.Root open={newFileOpen} onOpenChange={setNewFileOpen}>
           <Dialog.Portal>
             <Dialog.Overlay className="dialog-backdrop" />

@@ -8,10 +8,20 @@ type MenuBarProps = {
   onOpenCommandPalette?: () => void;
   onOpenCompose?: () => void;
   onToggleSidebar?: () => void;
+  onImportProject?: () => void;
+  onExportProject?: () => void;
   readOnly?: boolean;
 };
 
-export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onToggleSidebar, readOnly }: MenuBarProps) {
+export function MenuBar({
+  onNewFile,
+  onOpenCommandPalette,
+  onOpenCompose,
+  onToggleSidebar,
+  onImportProject,
+  onExportProject,
+  readOnly,
+}: MenuBarProps) {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const menuBarRef = useRef<HTMLDivElement>(null);
@@ -53,6 +63,9 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
         { label: 'separator', separator: true, action: () => {} },
         { label: 'Save', shortcut: '\u2318S', action: () => { useWorkspaceStore.getState().markSaved(); close(); } },
         { label: 'Auto-Save', checked: autoSave, action: () => { toggleAutoSave(); close(); } },
+        { label: 'separator', separator: true, action: () => {} },
+        { label: 'Import Project...', action: () => { onImportProject?.(); close(); } },
+        { label: 'Export Project...', action: () => { onExportProject?.(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
         { label: 'Delete File', action: () => { close(); setDeleteConfirm(true); } },
       ],

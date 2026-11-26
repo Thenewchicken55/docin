@@ -4,11 +4,17 @@ import { useWorkspaceStore } from '../store/workspaceStore';
 
 type CommandPaletteProps = {
   onToggleSidebar?: () => void;
+  onImportProject?: () => void;
+  onExportProject?: () => void;
 };
 
 type SubView = null | { type: 'new-file' } | { type: 'delete-confirm'; path: string; name: string };
 
-export function CommandPalette({ onToggleSidebar }: CommandPaletteProps) {
+export function CommandPalette({
+  onToggleSidebar,
+  onImportProject,
+  onExportProject,
+}: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
   const [subView, setSubView] = useState<SubView>(null);
   const [newFileName, setNewFileName] = useState('');
@@ -214,6 +220,23 @@ export function CommandPalette({ onToggleSidebar }: CommandPaletteProps) {
           >
             <span className="cmd-icon">💾</span>
             Toggle Auto-Save
+          </Command.Item>
+        </Command.Group>
+
+        <Command.Group heading="Project">
+          <Command.Item
+            value="import-project"
+            onSelect={() => runCommand(() => onImportProject?.())}
+          >
+            <span className="cmd-icon">📥</span>
+            Import Project...
+          </Command.Item>
+          <Command.Item
+            value="export-project"
+            onSelect={() => runCommand(() => onExportProject?.())}
+          >
+            <span className="cmd-icon">📤</span>
+            Export Project...
           </Command.Item>
         </Command.Group>
 

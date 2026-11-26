@@ -1,0 +1,178 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import {
+  MAX_FILE_BYTES,
+  MAX_METADATA_BYTES,
+  PROJECT_METADATA_FILE,
+  isProjectEntryPath,
+  normalizeProjectPath,
+  stripRelativePrefix,
+  type ProjectFileEntry,
+} from './format';
+
+type WritableLike = {
+  write: (data: string) => Promise<void>;
+  close: () => Promise<void>;
+};
+
+type FileHandleLike = {
+  createWritable: () => Promise<WritableLike>;
+};
+
+type DirectoryHandleLike = {
+  getDirectoryHandle: (
+    name: string,
+    options?: { create?: boolean }
+  ) => Promise<DirectoryHandleLike>;
+  getFileHandle: (name: string, options?: { create?: boolean }) => Promise<FileHandleLike>;
+};
+
+type DirectoryPickerWindow = Window & {
+  showDirectoryPicker?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<DirectoryHandleLike>;
+};
+
+export function canWriteToFolder(): boolean {
+  return typeof (window as DirectoryPickerWindow).showDirectoryPicker === 'function';
+}
+
+export function slugifyProjectName(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'docin-project';
+}
+
+export function projectEntriesToZip(entries: ProjectFileEntry[]): Blob {
+  const zipEntries: Record<string, Uint8Array> = {};
+  for (const entry of entries) {
+    const path =
+      stripRelativePrefix(entry.path) === PROJECT_METADATA_FILE
+        ? PROJECT_METADATA_FILE
+        : normalizeProjectPath(entry.path);
+    if (!path) continue;
+    zipEntries[path] = strToU8(entry.text);
+  }
+  return new Blob([zipSync(zipEntries, { level: 6 })], { type: 'application/zip' });
+}
+
+/** Downloads the project as a zip. The browser build cannot pick a writable folder everywhere. */
+export function downloadProjectZip(name: string, entries: ProjectFileEntry[]): void {
+  const url = URL.createObjectURL(projectEntriesToZip(entries));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${slugifyProjectName(name)}.zip`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Writes the project into a folder the user picks. Only `project.json` and
+ * `docs/**` are written; nothing else in the chosen folder is touched.
+ */
+export async function writeProjectToFolder(
+  entries: ProjectFileEntry[]
+): Promise<'written' | 'cancelled' | 'unsupported'> {
+  const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
+  if (!picker) return 'unsupported';
+
+  let root: DirectoryHandleLike;
+  try {
+    root = await picker({ mode: 'readwrite' });
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'NotAllowedError')) {
+      return 'cancelled';
+    }
+    throw error;
+  }
+
+  for (const entry of entries) {
+    if (stripRelativePrefix(entry.path) === PROJECT_METADATA_FILE) {
+      await writeFileAt(root, [PROJECT_METADATA_FILE], entry.text);
+      continue;
+    }
+    const path = normalizeProjectPath(entry.path);
+    if (!path) continue;
+    await writeFileAt(root, path.split('/'), entry.text);
+  }
+
+  return 'written';
+}
+
+async function writeFileAt(
+  root: DirectoryHandleLike,
+  segments: string[],
+  text: string
+): Promise<void> {
+  let directory = root;
+  for (const segment of segments.slice(0, -1)) {
+    directory = await directory.getDirectoryHandle(segment, { create: true });
+  }
+  const handle = await directory.getFileHandle(segments[segments.length - 1], { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(text);
+  await writable.close();
+}
+
+export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const limit = MAX_FILE_BYTES + MAX_METADATA_BYTES;
+  let unzipped: Record<string, Uint8Array>;
+  try {
+    unzipped = unzipSync(data, {
+      filter: (entry) => entry.originalSize <= limit && hasProjectExtension(entry.name),
+    });
+  } catch {
+    throw new Error('That file could not be read as a .zip archive.');
+  }
+
+  const paths = Object.keys(unzipped);
+  const strip = archivePathNormalizer(paths);
+  return paths.map((path) => ({ path: strip(path), text: strFromU8(unzipped[path]) }));
+}
+
+export async function readProjectFolder(files: FileList | File[]): Promise<ProjectFileEntry[]> {
+  const entries: ProjectFileEntry[] = [];
+  for (const file of Array.from(files)) {
+    const relative = file.webkitRelativePath || file.name;
+    const segments = stripRelativePrefix(relative).split('/');
+    const path = segments.length > 1 ? segments.slice(1).join('/') : relative;
+    if (segments.some((segment) => segment === 'node_modules' || segment === '.git')) continue;
+    if (!hasProjectExtension(path)) continue;
+    const isMetadata = path === PROJECT_METADATA_FILE;
+    if (file.size > (isMetadata ? MAX_METADATA_BYTES : MAX_FILE_BYTES)) continue;
+    entries.push({ path, text: await file.text() });
+  }
+  return entries;
+}
+
+/** Accepts entries from a folder picker: `project.json` plus the docs tree. */
+export function entriesFromFolder(files: FileList | File[]): Promise<ProjectFileEntry[]> {
+  return readProjectFolder(files);
+}
+
+function hasProjectExtension(path: string): boolean {
+  return /\.(md|markdown|txt|json)$/i.test(stripRelativePrefix(path));
+}
+
+/**
+ * Zips usually contain a single wrapper folder. Drop it when `project.json` is
+ * not at the archive root, so both layouts import.
+ */
+function archivePathNormalizer(paths: string[]): (path: string) => string {
+  if (paths.some((path) => stripRelativePrefix(path) === PROJECT_METADATA_FILE)) {
+    return stripRelativePrefix;
+  }
+  const roots = new Set(paths.map((path) => stripRelativePrefix(path).split('/')[0]));
+  if (roots.size !== 1) return stripRelativePrefix;
+  const [root] = [...roots];
+  const nested = paths.every((path) => stripRelativePrefix(path).includes('/'));
+  if (!nested) return stripRelativePrefix;
+  return (path) => stripRelativePrefix(stripRelativePrefix(path).slice(root.length + 1));
+}
+
+export function isProjectEntry(entry: ProjectFileEntry): boolean {
+  return isProjectEntryPath(entry.path);
+}

@@ -40,6 +40,9 @@ Rust filesystem commands, but nothing imports it. Consequences:
 - The desktop app cannot open an existing folder, so "workspace" is a logical prefix
   (`docs/…`), not a real directory.
 
+`File → Export/Import Project…` round-trips a `project.json` + `docs/` folder (see D10), so
+work can leave the browser, but the app itself still never opens or saves a real folder.
+
 **Next step:** decide the persistence story before building more file features — either
 (a) make Tauri authoritative with a folder picker + read on boot + write on save, or (b) keep
 `localStorage`/IndexedDB and stop calling it a filesystem. `idb` is already a dependency.
