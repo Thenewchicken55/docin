@@ -16,7 +16,7 @@ export function CompositionModal({
   selectedPaths,
   onTogglePath,
 }: CompositionModalProps) {
-  const [documentTitle, setDocumentTitle] = useState('');
+  const [fileName, setFileName] = useState('composed-document');
 
   if (!isOpen) return null;
 
@@ -28,7 +28,7 @@ export function CompositionModal({
   };
 
   const handleDownload = () => {
-    const filename = documentTitle.trim() ? `${documentTitle.trim().toLowerCase().replace(/\s+/g, '-')}.md` : 'composed-document.md';
+    const filename = fileName.trim() ? `${fileName.trim().toLowerCase().replace(/\s+/g, '-')}.md` : 'composed-document.md';
     const blob = new Blob([composedContent], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -49,12 +49,12 @@ export function CompositionModal({
         </div>
         <div className="modal-body">
           <div className="composition-section">
-            <h3>Document Title</h3>
+            <h3>File name</h3>
             <input
               type="text"
-              value={documentTitle}
-              onChange={e => setDocumentTitle(e.target.value)}
-              placeholder="Enter document title..."
+              value={fileName}
+              onChange={e => setFileName(e.target.value)}
+              placeholder="Enter file name..."
               className="document-title-input"
             />
           </div>
