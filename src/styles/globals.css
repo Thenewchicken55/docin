@@ -1154,13 +1154,22 @@ button {
   padding: 2rem;
 }
 
+/* Radix renders the content as a sibling of the overlay, not a child, so it needs
+   its own fixed positioning and a z-index above the backdrop. */
 .dialog-content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1001;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 1.5rem;
   max-width: 400px;
   width: 100%;
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
 }
 
