@@ -1,0 +1,92 @@
+# Decisions
+
+Short records of choices already made in the code. Add an entry when a change is expensive to
+reverse or will otherwise be re-litigated. Format: context → decision → consequences.
+
+## D1 — Tauri 2 + React/Vite, one codebase
+
+**Context:** local-first documentation tool that must ship installers for macOS/Windows/Linux
+and also run in a browser.
+**Decision:** one React 18 + TypeScript + Vite front end, wrapped by Tauri 2 for desktop, with
+a PWA manifest for browser install.
+**Consequences:** the web build is the real app; Tauri only adds native packaging and (future)
+filesystem access. Desktop-only features must keep a web fallback. Tauri v2 config,
+capabilities and the Rust crate live in `src-tauri/`.
+
+## D2 — Zustand with `persist` over Context/Redux/IndexedDB
+
+**Context:** document list, selection, editor preferences and composition selection are shared
+across distant components; the pre-migration app kept everything in `App.tsx` `useState`.
+**Decision:** a single Zustand store (`src/store/workspaceStore.ts`) with the `persist`
+middleware and `localStorage` key `docin-workspace`.
+**Consequences:** trivial selector-based access and no provider tree. Persistence is
+synchronous and size-limited (~5 MB), has no schema versioning yet, and is *not* a filesystem
+(see K1 in [known-issues.md](./known-issues.md)). IndexedDB via `idb` is installed for a future
+migration.
+
+## D3 — CodeMirror 6 as the editor
+
+**Context:** the original editor was a styled `<textarea>` with an overlay; it needed line
+numbers, folding, bracket matching, Markdown syntax and undo.
+**Decision:** CodeMirror 6, built from `@codemirror/*` packages, instantiated imperatively in
+`MarkdownEditor.tsx`.
+**Consequences:** proper editing behavior and extensions, but the React component owns an
+imperative object: the view is recreated on file/theme/option changes, and settings such as
+font size and word wrap must be threaded into `createExtensions` (two currently are not — K5,
+K6). Monaco was rejected as too heavy for a Tauri bundle.
+
+## D4 — react-markdown pipeline with sanitisation
+
+**Decision:** `react-markdown` + `remark-gfm` + `rehype-highlight` + `rehype-sanitize`, with a
+small `components` map for tables/code/links/blockquotes and a post-render effect that adds
+heading ids.
+**Consequences:** preview is safe to render untrusted Markdown and supports GFM. Custom
+reference syntax (`[@sec:]`, `[@fig:]`) is *not* rewritten in the preview today; it stays
+literal text. Heading anchors are derived client-side with the same slug rule as the parser, so
+the two must change together.
+
+## D5 — Radix UI for dialogs, not native `confirm`/`prompt`
+
+**Context:** an earlier menubar used `window.confirm` for deletion.
+**Decision:** all confirmations and prompts are Radix `Dialog`s with the shared
+`dialog-backdrop` / `dialog-content` classes; buttons are `primary-button` / `secondary-button`.
+**Consequences:** consistent styling, focus trapping and Escape handling; more markup per
+dialog (and some duplication of the new-file/delete dialogs across `App.tsx`,
+`SidebarTabs.tsx` and `CommandPalette.tsx`). Native browser prompts are not used in the Tauri
+webview.
+
+## D6 — Bun as the package manager and script runner
+
+**Context:** the project started on npm (`package-lock.json`) and migrated.
+**Decision:** `bun install`, `bun.lock` committed, `package-lock.json` deleted. Scripts still
+call standard binaries (`vite`, `tsc`, `eslint`, `vitest`) so they run under any runner.
+**Consequences:** fast installs and a single lockfile. Two traps: bare `bun test` selects Bun's
+test runner instead of Vitest, and `bun run <npm script>` shells out to the system `node`, so a
+broken Node install breaks type-check/build (K19).
+
+## D7 — Percentage panel sizes for react-resizable-panels v4
+
+**Context:** a bug made panels collapse; v4 treats numeric `defaultSize`/`minSize` as pixels.
+**Decision:** pass percentage strings (`"20%"`, `"15%"`) and let the editor panel compute its
+size as `100 - sidebar - lint`.
+**Consequences:** layout survives resizes and the lint panel appearing/disappearing. Do not
+"simplify" these props back to numbers.
+
+## D8 — Mobile is preview-only, not blocked
+
+**Context:** the app originally rendered a full-screen "desktop only" blocker below 768 px.
+**Decision (in WIP):** render `MobileWorkspace` — a read-only Markdown preview with a file tab
+strip — and put `MenuBar` into `readOnly` mode (View menu only).
+**Consequences:** documents are readable on phones; editing remains desktop-only. Keyboard
+shortcuts are not yet gated, and the delete/new-file paths still exist underneath (K15,
+K15 in [known-issues.md](./known-issues.md)). The old `MobileBlocker.tsx` is deleted.
+
+## D9 — Merge commits when integrating upstream
+
+**Context:** local `master` had an unpushed migration commit plus uncommitted WIP when
+`origin/master` advanced by several PRs touching the same files (`MenuBar`, `App`,
+`globals.css`).
+**Decision:** stash WIP, merge `origin/master` into `master`, resolve conflicts, re-apply WIP.
+**Consequences:** history keeps both lines and the WIP stays uncommitted (so it can still be
+split). Rebasing unpushed-but-shared work was rejected to avoid rewriting a branch that an
+external process had already reset once.

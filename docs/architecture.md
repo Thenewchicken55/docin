@@ -1,0 +1,163 @@
+# Architecture
+
+## Runtime shapes
+
+Docin is one web front end with three ways to run it:
+
+| Target | Entry | Notes |
+| --- | --- | --- |
+| Web / PWA | `index.html` → `src/main.tsx` → `src/App.tsx` | `vite dev` on port 5173, `vite build` to `dist/`, PWA manifest in `public/manifest.json` |
+| Desktop | same front end inside Tauri 2 | `src-tauri/tauri.conf.json`, dev URL 5173, bundled `dist/` |
+| Tests | jsdom via Vitest | `src/test-setup.ts` provides missing browser APIs |
+
+There is no server, no network calls, and no authentication. Everything runs on the user's
+machine.
+
+## Directory map
+
+```text
+index.html                  Vite entry
+src/main.tsx                React root
+src/App.tsx                 app shell: menubar, panes, status bar, dialogs
+src/store/workspaceStore.ts Zustand store + localStorage persistence
+src/types/workspace.ts      DocumentFile (path, name, content)
+
+src/components/
+  MenuBar.tsx               File/Edit/View/Insert/Help + delete confirmation
+  CommandPalette.tsx        cmdk palette (⌘⇧P), file search, new/delete sub-views
+  StatusBar.tsx             file name, counts, theme cycle, save state, mode
+  editor/MarkdownEditor.tsx CodeMirror 6 instance, toolbar, mode toggle, footer
+  sidebar/
+    SidebarTabs.tsx         Explorer/Outline tabs, file tree, rename/create dialogs
+    OutlinePanel.tsx        headings from the active document
+    CompositionPanel.tsx    composition selection UI
+    WorkspaceSidebar.tsx    thin wrapper around SidebarTabs
+  toolbar/                  CollapsibleToolbar + Insert/Image/Reference variants
+  linting/LintPanel.tsx     list of broken/duplicate references
+  modal/CompositionModal.tsx multi-file compose, copy, download
+  mobile/MobileWorkspace.tsx read-only preview + file tabs under 768px
+
+src/hooks/
+  useKeyboardShortcuts.ts   global ⌘ shortcuts
+  useIsMobile.ts            matchMedia < 768px
+
+src/lib/
+  files/workspace.ts        starterFiles, getSelectedFile
+  files/tauri.ts            invoke() wrappers for the Rust file commands (currently unused)
+  markdown/headingParser.ts heading extraction + slug rules
+  markdown/renderer.tsx     MarkdownPreview (react-markdown pipeline, heading ids)
+  linting/referenceParser.ts [@sec:] / [@fig:] extraction and linting
+  refs/                     heading/figure reference factory + render helpers
+  images/imageSupport.ts    figure entry + Markdown rendering
+  workspace/composition.ts  joins selected files with blank lines
+
+src/features/markdown/snippets.ts  table/code/callout/checklist/link/diagram snippets
+src/styles/globals.css     all application CSS (1550+ lines, CSS variables + themes)
+src/test-setup.ts          jest-dom, ResizeObserver/scrollIntoView/matchMedia/localStorage polyfills
+
+e2e/app.spec.ts            Playwright smoke tests
+src-tauri/src/lib.rs       Tauri builder + create/rename/delete/read_file commands
+```
+
+## Data flow
+
+### Document state
+
+```text
+CodeMirror doc change
+  → MarkdownEditor updateListener
+  → store.updateFileContent(path, content)   // sets isDirty = true
+  → Zustand persist middleware writes {files, selectedPath, …} to localStorage "docin-workspace"
+  → subscribed components re-render (StatusBar counts, preview, outline, lint)
+```
+
+`DocumentFile` is `{ path, name, content }`. Paths are logical (`docs/intro.md`); they are not
+validated against the filesystem and need not exist on disk. `addFile` always prefixes
+`docs/`; `renameFile` also moves the file to `docs/`.
+
+Store state: `files`, `selectedPath`, `compositionPaths`, `editorMode`, `theme`, `fontSize`,
+`showLineNumbers`, `wordWrap`, `autoSave`, `lastSaved`, `isDirty`.
+
+`selectedFile` is derived, never stored: `files.find(f => f.path === selectedPath) ?? files[0]`.
+`deleteFile` reselects the first remaining file when the active one is removed.
+
+### Editing and saving
+
+- Editor modes are `edit | split | preview`, stored in the store and switched by the toolbar,
+  the View menu, and ⌘1/⌘2/⌘3.
+- ⌘S, `File → Save`, and the editor keymap call `markSaved()`.
+- Auto-save (on by default) is a 2-second debounce in `App.tsx` that also calls `markSaved()`.
+- Neither path writes a file. Persistence is the localStorage write performed by Zustand on
+  every state change. See K1 in [known-issues.md](./known-issues.md).
+
+### Preview
+
+`MarkdownPreview` (`src/lib/markdown/renderer.tsx`) renders:
+
+```text
+react-markdown
+  + remark-gfm          tables, task lists, strikethrough
+  + rehype-highlight    fenced code highlighting
+  + rehype-sanitize     strips unsafe HTML (the Tauri CSP is null, so this matters)
+```
+
+Custom components wrap tables and code blocks for styling, force links to
+`target="_blank" rel="noopener noreferrer"`, and a post-render effect assigns slug `id`s to
+headings that lack one. The same component is used by the split/preview panes, the mobile
+workspace, and the composition modal.
+
+### Reference linting
+
+```text
+App.tsx: 800 ms debounce on selectedFile.content
+  → lintReferences(markdown)
+      extractReferences       regex [@sec:slug] and [@fig:N] (first match per line)
+      extractDefinedTargets   parseHeadings() slugs + "*Figure N:" captions
+  → LintError[] (broken_reference | duplicate_reference)
+  → LintPanel; the panel is rendered only when errors.length > 0 and takes 22% of the width
+```
+
+Slug rules live in `headingParser.ts`: lowercase, strip everything except `[a-z0-9 -]`,
+trim, collapse whitespace to `-`. The preview uses the same rule, so anchors and lint agree.
+
+### Composition
+
+`CompositionModal` shows the files selected in `compositionPaths` (all files by default),
+joins their contents with `\n\n`, and offers copy-to-clipboard and download. It performs no
+heading renumbering or reference rewriting — composition is concatenation.
+
+### Mobile
+
+`useIsMobile()` tracks `(max-width: 767px)`. Below that breakpoint `App.tsx` renders
+`MobileWorkspace` (preview only, with a file tab strip) and passes `readOnly` to `MenuBar`,
+which then exposes only the View menu with font-size actions. The status bar shows `preview`
+instead of the editor mode. This replaced an older hard blocker screen; that component is
+deleted in the current WIP.
+
+### Desktop layer
+
+`src-tauri/src/lib.rs` registers four commands backed by `std::fs`:
+
+| Command | Rust implementation |
+| --- | --- |
+| `create_file(path, content)` | `std::fs::write` |
+| `rename_file(old_path, new_path)` | `std::fs::rename` |
+| `delete_file(path)` | `std::fs::remove_file` |
+| `read_file(path)` | `std::fs::read_to_string` |
+
+`src/lib/files/tauri.ts` wraps them with `invoke()`, typed Promise APIs. **Nothing in the UI
+imports that module**, so the desktop build behaves exactly like the web build. The Tauri
+capability set is `core:default` only; `tauri-plugin-log` is enabled in debug builds.
+
+## Where to add things
+
+| Change | Touch |
+| --- | --- |
+| New document operation | `workspaceStore.ts` action, then call it from the component |
+| New menu command | `MenuBar.tsx` item + wire the prop through `App.tsx` |
+| New palette command | `CommandPalette.tsx` `Command.Group` item |
+| New Markdown insert | `features/markdown/snippets.ts` + `CollapsibleToolbar.tsx` |
+| New lint rule | `lib/linting/referenceParser.ts` (+ test next to it) |
+| New preview element | `lib/markdown/renderer.tsx` `components` map |
+| New global style | `src/styles/globals.css` in the matching section, using CSS variables |
+| New desktop file operation | Rust command in `src-tauri/src/lib.rs`, wrapper in `lib/files/tauri.ts` |

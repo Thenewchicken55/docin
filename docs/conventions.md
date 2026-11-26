@@ -1,0 +1,111 @@
+# Conventions
+
+Match what is already in the tree. When a rule here and the code disagree, the code wins —
+then fix the doc.
+
+## TypeScript & React
+
+- **Function components, named exports.** `export function MarkdownEditor(...)`. Only
+  `src/App.tsx` uses a default export.
+- **Props are a local `type`, immediately above the component**: `type MenuBarProps = {...}`.
+  `type` over `interface` except in the store where the public state shape is an `interface`.
+- **Selection-based store access**, one field per selector:
+
+  ```ts
+  const files = useWorkspaceStore((s) => s.files);
+  const setTheme = useWorkspaceStore((s) => s.setTheme);
+  ```
+
+  Never subscribe to the whole store (`useWorkspaceStore()`), and do not destructure the
+  result of a selector without `useShallow`.
+- **`useWorkspaceStore.getState()` only inside event handlers** (for example the palette's
+  delete flow). Using it during render, as `MenuBar` does for the delete-confirm name, gives
+  stale values — avoid copying that pattern.
+- **`useCallback` for handlers passed to children or used in effects**; plain functions for
+  purely local handlers.
+- **`useMemo` for derived lists** (`selectedFile` in `App.tsx`).
+- **Effect dependencies are explicit and complete.** Where a handler identity would cause an
+  effect loop, the code uses stable store actions or a ref (`newFileNameRef`) instead of
+  disabling the lint rule.
+- **No `any`.** `@typescript-eslint/no-explicit-any` is a warning; fix it rather than adding a
+  suppression. Unused args must be prefixed with `_`.
+- **Icons** come from `lucide-react` with an explicit `size` (13–16 in chrome, 16 in toolbars).
+- **Dialogs** use Radix (`@radix-ui/react-dialog`) with `Dialog.Title`, an overlay with
+  `className="dialog-backdrop"`, `className="dialog-content"`, action buttons
+  `primary-button` / `secondary-button`, and a `dialog-close-x` labelled `aria-label="Close"`.
+  Do not use `window.confirm` / `window.prompt`.
+- **Boolean props** are named positively (`readOnly`, `checked`), not negated.
+
+## State
+
+- The Zustand store is the only shared state. Local UI state (dialog open, active menu, active
+  sidebar tab) stays in `useState` inside the owning component.
+- Store actions are verbs and fully own their invariants: `addFile` sets `selectedPath`,
+  `deleteFile` reselects, `updateFileContent` sets `isDirty`.
+- Persisted shape changes need care: persistence uses the default shallow merge with no
+  `version`/`migrate`. If you rename or restructure a persisted key, add a `version` +
+  `migrate` to the `persist` options and document it here.
+- Do not write to `localStorage` directly; go through the store.
+- Derived data is computed in render or `useMemo`; duplicate state is a bug.
+
+## CSS
+
+- One stylesheet, `src/styles/globals.css`, organised in commented sections
+  (`/* ===== Sidebar ===== */` style). Add to the relevant section rather than appending a new
+  block at the end.
+- **Kebab-case class names, component-prefixed**: `menu-bar`, `menu-dropdown-item`,
+  `editor-mode-toggle`, `mode-btn`, `tree-item`. State classes are plain suffixes: `.active`,
+  `.focused`, `.chevron-expanded`.
+- **Colours come from variables** (`--bg-primary`, `--bg-secondary`, `--bg-hover`, `--border`,
+  `--text-primary`, `--text-secondary`, `--text-muted`, `--accent`, `--accent-dim`, `--error`,
+  `--font-mono`). Never hard-code a hex value in a component or new rule.
+- Theming is `data-theme="dark" | "light"` on `<html>`, set by an effect in `App.tsx`;
+  `auto` resolves through `prefers-color-scheme`.
+- Spacing is in `px` in existing rules (6/8/10/12/16); follow the surrounding block.
+- Inline `style` is acceptable only for computed values (tree indentation, error button
+  colour) — not for static layout.
+- Editor internals are styled through `EditorView.theme({...})` in `MarkdownEditor.tsx`, which
+  must use the same CSS variables.
+
+## Markdown conventions (product-level)
+
+- Heading reference syntax: `[@sec:slug]`, where `slug` is produced by the slug rule below.
+- Figure reference syntax: `[@fig:N]`, where `N` is the figure number.
+- Figure definition: an image followed by a caption line `*Figure N: description*`. The linter
+  only recognises this exact shape.
+- Slug rule (shared by parser and preview): lowercase → remove everything except `a-z0-9 -` →
+  trim → collapse whitespace to `-`. Keep both implementations in sync if you change it.
+- Snippets live in `features/markdown/snippets.ts` and return raw Markdown strings.
+
+## Tests
+
+- Vitest + Testing Library, jsdom, colocated as `<name>.test.ts(x)` next to the source.
+- Use `render`, `screen`, `userEvent`; assert on roles and accessible names first
+  (`getByRole('menuitem', { name: 'View' })`), test ids only as a last resort.
+- Store isolation: call `useWorkspaceStore.setState(...)` or `reset()` in `beforeEach` when a
+  test mutates persisted state.
+- Missing browser APIs belong in `src/test-setup.ts`, not in individual tests.
+- Do not use `bun test`; it selects Bun's runner. See [testing.md](./testing.md).
+
+## Git
+
+- Conventional Commits, imperative mood, scope where it helps:
+  `feat(ux): …`, `fix(ui): …`, `chore(deps): …`, `style: …`, `refactor: …`.
+- One logical change per commit; a merge commit is acceptable when reconciling a diverged
+  branch (this repo has done that). Rebase only when the working tree is clean.
+- `bun.lock` is the only lockfile. `package-lock.json` was intentionally deleted in the bun
+  migration — do not regenerate it.
+- Branch names seen in the repo: `fix/…`, `ux/…`, `feat/…`.
+- Do not commit build output (`dist/`, `src-tauri/target/`) or `*.tsbuildinfo`.
+- Never push, tag, or publish without explicit authorization.
+
+## Accessibility
+
+- Keep the ARIA the menubar already has: `role="menubar"` on the container, `role="menuitem"`
+  with `aria-haspopup`/`aria-expanded` on triggers, `role="menu"` on dropdowns,
+  `role="menuitemcheckbox"` + `aria-checked` on toggles, `role="separator"` on dividers.
+- `Escape` closes menus; clicking outside closes them.
+- Unimplemented commands stay visible but `disabled`, rather than being silently removed.
+- The file tree uses `role="tree"` / `treeitem` with `aria-expanded`, `aria-selected`,
+  `aria-level`. New tree-like UI should do the same.
+- Icon-only buttons need `title` and/or `aria-label`.

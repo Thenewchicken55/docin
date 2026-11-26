@@ -18,6 +18,10 @@ Docin is a dedicated Markdown documentation IDE for building structured, maintai
 - **Persistent state** via Zustand with localStorage
 - **Mobile blocking** — desktop-only experience (min 768px)
 
+## Documentation
+
+Maintainer and agent documentation lives in [`docs/`](./docs/README.md): architecture, conventions, development setup, testing, known issues, todos and design decisions. Start with [`docs/README.md`](./docs/README.md).
+
 ## Installation
 
 ### macOS

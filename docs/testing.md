@@ -1,0 +1,122 @@
+# Testing
+
+## Running
+
+```bash
+bun install
+bun node_modules/vitest/vitest.mjs run        # all unit/component tests
+bun node_modules/vitest/vitest.mjs run src/store/workspaceStore.test.ts
+bun node_modules/vitest/vitest.mjs              # watch mode
+bun run test:coverage                           # v8 coverage
+bunx playwright install chromium                # once, for E2E
+bun run test:e2e
+```
+
+`bun run test` maps to `vitest run` and is equivalent, **but** bare `bun test` invokes Bun's
+built-in runner and fails in this project. If `bun run` itself is broken by the local Node
+install, call the Vitest binary directly as above.
+
+Current status (2026-11-26): 14 test files / 86 tests, all passing via
+`bun node_modules/vitest/vitest.mjs run`; `tsc --noEmit` is clean. E2E was not run.
+
+## Configuration
+
+`vitest.config.ts`:
+
+- `environment: 'jsdom'`, `globals: true`, `css: true`
+- `setupFiles: ['src/test-setup.ts']`
+- `include: ['src/**/*.{test,spec}.{ts,tsx}']`
+- coverage provider `v8`, reporters `text`, `json`, `html`
+
+`src/test-setup.ts` polyfills what jsdom lacks and the libraries need:
+
+| Polyfill | Needed by |
+| --- | --- |
+| `ResizeObserver` | cmdk, Radix |
+| `HTMLElement.prototype.scrollIntoView` | cmdk |
+| `window.matchMedia` | theme detection, `useIsMobile` |
+| `localStorage` | Zustand `persist` |
+
+Add new global shims there, not in individual files.
+
+## What is covered
+
+Unit tests (pure functions):
+
+| File | Covers |
+| --- | --- |
+| `src/lib/markdown/headingParser.test.ts` | heading extraction, slug generation |
+| `src/lib/linting/referenceParser.test.ts` | `[@sec:]`/`[@fig:]` extraction, broken/duplicate detection |
+| `src/lib/refs/headingReferences.test.ts` | reference factory and rendering |
+| `src/lib/refs/figureReferences.test.ts` | figure reference factory and rendering |
+| `src/lib/images/imageSupport.test.ts` | figure entries and Markdown output |
+| `src/features/markdown/snippets.test.ts` | every snippet type |
+
+Store:
+
+| File | Covers |
+| --- | --- |
+| `src/store/workspaceStore.test.ts` | file CRUD, selection, composition, save flags |
+
+Components:
+
+| File | Covers |
+| --- | --- |
+| `src/components/MenuBar.test.tsx` | menubar ARIA roles, Escape closes, disabled Undo, Auto-Save checkbox state |
+| `src/components/CommandPalette.test.tsx` | open/close, file search, command execution |
+| `src/components/StatusBar.test.tsx` | counts, save state, theme cycling |
+| `src/components/SidebarTabs.test.tsx` | explorer/outline tabs, tree interaction |
+| `src/components/linting/LintPanel.test.tsx` | rendering of lint errors |
+| `src/components/modal/CompositionModal.test.tsx` | composition output |
+| `src/components/editor/MarkdownEditor.test.tsx` | editor mount, mode toggle |
+
+E2E (`e2e/app.spec.ts`, Playwright, Chromium): title, sidebar title, menubar, status bar,
+file list, palette shortcut, mode switching, editor pane presence. Treat these as smoke tests;
+two of them are stale (see below).
+
+## Patterns
+
+```ts
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+it('closes the menu on Escape', async () => {
+  render(<MenuBar />);
+  await userEvent.click(screen.getByRole('menuitem', { name: 'View' }));
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+```
+
+- Query by role and accessible name first; class selectors only where the DOM has no role.
+- Reset the store between tests that mutate it:
+
+  ```ts
+  beforeEach(() => {
+    useWorkspaceStore.getState().reset();
+    localStorage.clear();
+  });
+  ```
+
+- CodeMirror needs a real DOM node; component tests that mount it assert on the surrounding
+  chrome rather than on editor internals.
+- Radix dialogs render in a portal — query through `screen`, not `container`.
+
+## Known test gaps
+
+- No test asserts that persistence round-trips through `localStorage` (only that actions
+  mutate state).
+- No coverage for `MobileWorkspace` / `useIsMobile` beyond incidental `matchMedia` mocks.
+- No Tauri command tests; `src/lib/files/tauri.ts` is untested and currently unused.
+- E2E is not green out of the box: wrong preview port in `playwright.config.ts` and a stale
+  `.file-name` selector. See K3 and K6 in [known-issues.md](./known-issues.md).
+- CI runs `bun test` instead of `bun run test`, so the unit suite is effectively not executed
+  there. Fix the workflow when you touch it.
+
+## Adding tests
+
+1. Colocate as `<source>.test.ts(x)`.
+2. Test behavior (what the user sees/does), not implementation details or CSS.
+3. For a new pure helper, cover the edge cases the linter/renderer depends on: empty input,
+   duplicate references, unicode text, CRLF line endings.
+4. Run the single file first, then the full suite before committing.
