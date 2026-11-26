@@ -1,4 +1,4 @@
-import { Sun, Moon } from 'lucide-react';
+import { Sun, Moon, Monitor } from 'lucide-react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { Theme } from '../store/workspaceStore';
 
@@ -44,10 +44,12 @@ export function StatusBar() {
       </div>
       <div className="status-right">
         <button className="status-theme-toggle" onClick={cycleTheme} title={`Theme: ${theme}`}>
-          {theme === 'light' ? (
-            <Sun size={13} />
-          ) : (
+          {theme === 'dark' ? (
             <Moon size={13} />
+          ) : theme === 'auto' ? (
+            <Monitor size={13} />
+          ) : (
+            <Sun size={13} />
           )}
           <span className="status-item">{theme}</span>
         </button>

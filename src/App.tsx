@@ -8,6 +8,8 @@ import { MobileBlocker } from './components/mobile/MobileBlocker';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
 import { CompositionModal } from './components/modal/CompositionModal';
+import * as Dialog from '@radix-ui/react-dialog';
+import { X } from 'lucide-react';
 import { useWorkspaceStore } from './store/workspaceStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { lintReferences } from './lib/linting/referenceParser';
@@ -49,14 +51,36 @@ function App() {
     return () => clearTimeout(timer);
   }, [selectedFile, selectedFile?.content]);
 
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState('');
+
   const handleNewFile = useCallback(() => {
-    const name = prompt('New file name (e.g., notes.md):');
-    if (name?.trim()) addFile(name.trim());
-  }, [addFile]);
+    setNewFileName('');
+    setNewFileOpen(true);
+  }, []);
+
+  const handleCreateFile = useCallback(() => {
+    if (newFileName.trim()) {
+      addFile(newFileName.trim());
+      setNewFileName('');
+      setNewFileOpen(false);
+    }
+  }, [newFileName, addFile]);
 
   const handleSave = useCallback(() => {
     useWorkspaceStore.getState().markSaved();
   }, []);
+
+  // Auto-save: when enabled, debounce marking as saved
+  const autoSave = useWorkspaceStore((s) => s.autoSave);
+  const isDirty = useWorkspaceStore((s) => s.isDirty);
+  useEffect(() => {
+    if (!autoSave || !isDirty) return;
+    const timer = setTimeout(() => {
+      useWorkspaceStore.getState().markSaved();
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [autoSave, isDirty, selectedFile?.content]);
 
   useKeyboardShortcuts({
     onNewFile: handleNewFile,
@@ -118,6 +142,36 @@ function App() {
           selectedPaths={compositionPaths}
           onTogglePath={toggleCompositionPath}
         />
+        <Dialog.Root open={newFileOpen} onOpenChange={setNewFileOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-backdrop" />
+            <Dialog.Content className="dialog-content">
+              <Dialog.Title>New File</Dialog.Title>
+              <input
+                type="text"
+                value={newFileName}
+                onChange={(e) => setNewFileName(e.target.value)}
+                placeholder="filename.md"
+                className="dialog-input"
+                autoFocus
+                onKeyDown={(e) => e.key === 'Enter' && handleCreateFile()}
+              />
+              <div className="dialog-actions">
+                <Dialog.Close asChild>
+                  <button className="secondary-button">Cancel</button>
+                </Dialog.Close>
+                <button className="primary-button" onClick={handleCreateFile}>
+                  Create
+                </button>
+              </div>
+              <Dialog.Close asChild>
+                <button className="dialog-close-x" aria-label="Close">
+                  <X size={16} />
+                </button>
+              </Dialog.Close>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
     </>
   );

@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { X } from 'lucide-react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
 type MenuBarProps = {
@@ -10,6 +12,7 @@ type MenuBarProps = {
 
 export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onToggleSidebar }: MenuBarProps) {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const menuBarRef = useRef<HTMLDivElement>(null);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
@@ -45,12 +48,12 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
     file: {
       label: 'File',
       items: [
-        { label: 'New File', shortcut: '⌘N', action: () => { onNewFile?.(); close(); } },
+        { label: 'New File', shortcut: '\u2318N', action: () => { onNewFile?.(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Save', shortcut: '⌘S', action: () => { useWorkspaceStore.getState().markSaved(); close(); } },
+        { label: 'Save', shortcut: '\u2318S', action: () => { useWorkspaceStore.getState().markSaved(); close(); } },
         { label: 'Auto-Save', checked: autoSave, action: () => { toggleAutoSave(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Delete File', action: () => { if (selectedPath && window.confirm(`Delete "${selectedPath}"? This cannot be undone.`)) deleteFile(selectedPath); close(); } },
+        { label: 'Delete File', action: () => { close(); setDeleteConfirm(true); } },
       ],
     },
     edit: {
@@ -66,22 +69,22 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
     view: {
       label: 'View',
       items: [
-        { label: 'Edit Mode', shortcut: '⌘1', checked: editorMode === 'edit', action: () => { setEditorMode('edit'); close(); } },
-        { label: 'Preview Mode', shortcut: '⌘2', checked: editorMode === 'preview', action: () => { setEditorMode('preview'); close(); } },
-        { label: 'Split Mode', shortcut: '⌘3', checked: editorMode === 'split', action: () => { setEditorMode('split'); close(); } },
+        { label: 'Edit Mode', shortcut: '\u23181', checked: editorMode === 'edit', action: () => { setEditorMode('edit'); close(); } },
+        { label: 'Preview Mode', shortcut: '\u23182', checked: editorMode === 'preview', action: () => { setEditorMode('preview'); close(); } },
+        { label: 'Split Mode', shortcut: '\u23183', checked: editorMode === 'split', action: () => { setEditorMode('split'); close(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Toggle Sidebar', shortcut: '⌘B', action: () => { onToggleSidebar?.(); close(); } },
+        { label: 'Toggle Sidebar', shortcut: '\u2318B', action: () => { onToggleSidebar?.(); close(); } },
         { label: 'Toggle Line Numbers', action: () => { toggleLineNumbers(); close(); } },
         { label: 'Toggle Word Wrap', action: () => { toggleWordWrap(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Increase Font Size', shortcut: '⌘+', action: () => { setFontSize(Math.min(fontSize + 2, 32)); close(); } },
-        { label: 'Decrease Font Size', shortcut: '⌘-', action: () => { setFontSize(Math.max(fontSize - 2, 10)); close(); } },
+        { label: 'Increase Font Size', shortcut: '\u2318+', action: () => { setFontSize(Math.min(fontSize + 2, 32)); close(); } },
+        { label: 'Decrease Font Size', shortcut: '\u2318-', action: () => { setFontSize(Math.max(fontSize - 2, 10)); close(); } },
       ],
     },
     insert: {
       label: 'Insert',
       items: [
-        { label: 'Command Palette...', shortcut: '⌘⇧P', action: () => { onOpenCommandPalette?.(); close(); } },
+        { label: 'Command Palette...', shortcut: '\u2318\u21e7P', action: () => { onOpenCommandPalette?.(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
         { label: 'Compose Document', action: () => { onOpenCompose?.(); close(); } },
       ],
@@ -95,7 +98,10 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
     },
   };
 
+  const selectedFile = selectedPath ? useWorkspaceStore.getState().files.find(f => f.path === selectedPath) : null;
+
   return (
+    <>
     <div className="menu-bar" ref={menuBarRef} role="menubar">
       <div className="menu-bar-logo">Docin</div>
       {Object.entries(menus).map(([key, menu]) => (
@@ -125,7 +131,7 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
                     onClick={item.action}
                   >
                     {item.checked !== undefined && (
-                      <span className="menu-check">{item.checked ? '✓' : ''}</span>
+                      <span className="menu-check">{item.checked ? '\u2713' : ''}</span>
                     )}
                     <span>{item.label}</span>
                     {item.shortcut && (
@@ -139,5 +145,38 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
         </div>
       ))}
     </div>
+
+    <Dialog.Root open={deleteConfirm} onOpenChange={setDeleteConfirm}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-backdrop" />
+        <Dialog.Content className="dialog-content">
+          <Dialog.Title>Delete File</Dialog.Title>
+          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+            Are you sure you want to delete <strong>{selectedFile?.name ?? 'this file'}</strong>? This cannot be undone.
+          </p>
+          <div className="dialog-actions">
+            <Dialog.Close asChild>
+              <button className="secondary-button">Cancel</button>
+            </Dialog.Close>
+            <button
+              className="primary-button"
+              style={{ background: 'var(--error)', borderColor: 'var(--error)' }}
+              onClick={() => {
+                if (selectedPath) deleteFile(selectedPath);
+                setDeleteConfirm(false);
+              }}
+            >
+              Delete
+            </button>
+          </div>
+          <Dialog.Close asChild>
+            <button className="dialog-close-x" aria-label="Close">
+              <X size={16} />
+            </button>
+          </Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+    </>
   );
 }

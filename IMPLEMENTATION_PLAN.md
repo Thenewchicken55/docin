@@ -68,7 +68,7 @@
 
 **Install command:**
 ```bash
-npm install --save react-markdown react-resizable-panels clsx
+bun add react-markdown react-resizable-panels clsx
 ```
 
 ---
@@ -424,19 +424,19 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from 'react-resi
    - Checkout code
    - Setup Node.js 20
    - Install dependencies
-   - Run `npm run test`
+   - Run `bun run test`
    - Upload test results
 
 2. **Type Check**
-   - Run `npx tsc --noEmit`
+   - Run `bunx tsc --noEmit`
    - Fail on type errors
 
 3. **Lint** (if eslint is added)
-   - Run `npm run lint`
+   - Run `bun run lint`
    - Fail on lint errors
 
 4. **Build** (Web)
-   - Run `npm run build`
+   - Run `bun run build`
    - Upload build artifacts
 
 ### Workflow 2: Tauri Build (`.github/workflows/tauri-build.yml`)
@@ -552,7 +552,7 @@ describe('MarkdownEditor', () => {
 - Save file
 
 **Setup:**
-1. Install Playwright: `npm install --save-dev @playwright/test`
+1. Install Playwright: `bun add-dev @playwright/test`
 2. Create `playwright.config.ts`
 3. Create `e2e/` directory with test specs
 4. Add test script to package.json: `"test:e2e": "playwright test"`
@@ -579,19 +579,19 @@ git clone <repo-url>
 cd docin
 
 # 2. Install dependencies
-npm install
+bun install
 
 # 3. Run in development mode (web)
-npm run dev
+bun run dev
 
 # 4. Run as desktop app (Tauri)
-npm run tauri dev
+bun run tauri dev
 ```
 
 #### From Source (Production Build)
 ```bash
 # Build for current platform
-npm run tauri build
+bun run tauri build
 
 # Built files will be in:
 # macOS: src-tauri/target/release/bundle/macos/
@@ -667,12 +667,12 @@ chmod +x src-tauri/target/release/bundle/appimage/Docin_0.1.0_x86_64.AppImage
 rustc --version
 
 # 2. Install Tauri CLI globally
-npm install -g @tauri-apps/cli
+bun add -g @tauri-apps/cli
 
 # 3. Build the app
 cd /path/to/docin
-npm install
-npm run tauri build
+bun install
+bun run tauri build
 
 # 4. Verify the build output
 ls src-tauri/target/release/bundle/

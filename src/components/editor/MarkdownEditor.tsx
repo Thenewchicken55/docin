@@ -95,7 +95,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
       viewRef.current?.destroy();
       viewRef.current = null;
     };
-  }, [file, file?.path, file?.content, updateFileContent, showLineNumbers, markSaved]);
+  }, [file?.path, updateFileContent, showLineNumbers, markSaved]);
 
   const handleInsert = useCallback(
     (value: string) => {
