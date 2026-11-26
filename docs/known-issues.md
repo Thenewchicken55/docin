@@ -11,7 +11,6 @@ removed", so do not renumber. See the Documentation section of
 | --- | --- | --- | --- |
 | K1 | High | Persistence | Documents never touch the filesystem; everything lives in `localStorage` |
 | K3 | High | E2E | Playwright waits on port 5173 while `vite preview` serves 4173 |
-| K4 | Medium | Menu | `Insert → Command Palette…` is a no-op |
 | K5 | Medium | Editor | Font size setting does not change the editor font |
 | K6 | Medium | Editor | Word-wrap toggle has no effect |
 | K7 | Medium | Editor | Light theme still renders the editor with the dark `oneDark` theme |
@@ -58,16 +57,6 @@ webServer: { command: 'bun run preview', url: 'http://localhost:5173' },
 `vite preview` defaults to **4173**. The run hangs until timeout. Also
 `e2e/app.spec.ts` asserts `.file-name`, but the tree renders `.tree-name` (the class
 `.file-name` no longer exists). Fix both before trusting E2E results.
-
-## K4 — Command palette menu item does nothing
-
-`MenuBar` accepts `onOpenCommandPalette` and its `Insert → Command Palette…` item calls it,
-but `App.tsx` renders `<MenuBar onNewFile onToggleSidebar onOpenCompose readOnly />` without
-that prop. The item silently closes the menu. The palette itself still opens with ⌘⇧P because
-`CommandPalette` registers its own window listener.
-
-**Fix:** expose an open/setOpen handler from `CommandPalette`, or lift palette visibility into
-`App.tsx` and pass it down.
 
 ## K5 — Font size does not affect the editor
 

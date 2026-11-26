@@ -3,6 +3,8 @@ import { Command } from 'cmdk';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
 type CommandPaletteProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onToggleSidebar?: () => void;
   onImportProject?: () => void;
   onExportProject?: () => void;
@@ -11,11 +13,12 @@ type CommandPaletteProps = {
 type SubView = null | { type: 'new-file' } | { type: 'delete-confirm'; path: string; name: string };
 
 export function CommandPalette({
+  open,
+  onOpenChange,
   onToggleSidebar,
   onImportProject,
   onExportProject,
 }: CommandPaletteProps) {
-  const [open, setOpen] = useState(false);
   const [subView, setSubView] = useState<SubView>(null);
   const [newFileName, setNewFileName] = useState('');
   const newFileNameRef = useRef('');
@@ -31,7 +34,17 @@ export function CommandPalette({
   const setFontSize = useWorkspaceStore((s) => s.setFontSize);
   const fontSize = useWorkspaceStore((s) => s.fontSize);
 
-  const toggle = useCallback(() => setOpen((v) => !v), []);
+  const closePalette = useCallback(() => {
+    setSubView(null);
+    setNewFileName('');
+    newFileNameRef.current = '';
+    onOpenChange(false);
+  }, [onOpenChange]);
+
+  const toggle = useCallback(() => {
+    if (open) closePalette();
+    else onOpenChange(true);
+  }, [open, closePalette, onOpenChange]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -46,28 +59,21 @@ export function CommandPalette({
 
   const runCommand = (fn: () => void) => {
     fn();
-    setOpen(false);
-    setSubView(null);
-    setNewFileName('');
-    newFileNameRef.current = '';
+    closePalette();
   };
 
   const handleCreateFile = () => {
     const name = newFileNameRef.current.trim();
     if (name) {
       addFile(name);
-      setNewFileName('');
-      newFileNameRef.current = '';
-      setOpen(false);
-      setSubView(null);
+      closePalette();
     }
   };
 
   const handleDeleteConfirm = () => {
     if (subView?.type === 'delete-confirm') {
       deleteFile(subView.path);
-      setOpen(false);
-      setSubView(null);
+      closePalette();
     }
   };
 
@@ -76,7 +82,7 @@ export function CommandPalette({
     return (
       <Command.Dialog
         open={true}
-        onOpenChange={(v) => { if (!v) { setOpen(false); setSubView(null); } }}
+        onOpenChange={(v) => { if (!v) closePalette(); }}
         label="Create New File"
       >
         <Command.Input
@@ -99,7 +105,7 @@ export function CommandPalette({
     return (
       <Command.Dialog
         open={true}
-        onOpenChange={(v) => { if (!v) { setOpen(false); setSubView(null); } }}
+        onOpenChange={(v) => { if (!v) closePalette(); }}
         label="Delete File"
       >
         <Command.Input value={`Delete "${subView.name}"?`} onValueChange={() => {}} readOnly />
@@ -113,7 +119,7 @@ export function CommandPalette({
           </Command.Item>
           <Command.Item
             value="cancel-delete"
-            onSelect={() => { setOpen(false); setSubView(null); }}
+            onSelect={closePalette}
           >
             <span className="cmd-icon">↩️</span>
             Cancel
@@ -125,7 +131,11 @@ export function CommandPalette({
 
   // Main command palette
   return (
-    <Command.Dialog open={open} onOpenChange={setOpen} label="Command Palette">
+    <Command.Dialog
+      open={open}
+      onOpenChange={(next) => { if (next) onOpenChange(true); else closePalette(); }}
+      label="Command Palette"
+    >
       <Command.Input placeholder="Type a command or search files..." />
       <Command.List>
         <Command.Empty>No results found.</Command.Empty>

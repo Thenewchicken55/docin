@@ -16,7 +16,7 @@ bun run test:e2e
 built-in runner and fails in this project. If `bun run` itself is broken by the local Node
 install, call the Vitest binary directly as above.
 
-Current status (2026-11-26): 16 test files / 105 tests, all passing via
+Current status (2026-11-26): 17 test files / 106 tests, all passing via
 `bun node_modules/vitest/vitest.mjs run`; `tsc --noEmit` is clean. E2E was not run.
 
 ## Configuration
@@ -63,6 +63,7 @@ Components:
 
 | File | Covers |
 | --- | --- |
+| `src/App.test.tsx` | shell wiring: Insert menu opens the command palette |
 | `src/components/MenuBar.test.tsx` | menubar ARIA roles, Escape closes, disabled Undo, Auto-Save checkbox state |
 | `src/components/CommandPalette.test.tsx` | open/close, file search, command execution |
 | `src/components/StatusBar.test.tsx` | counts, save state, theme cycling |

@@ -1,8 +1,14 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CommandPalette } from './CommandPalette';
 import { useWorkspaceStore } from '../store/workspaceStore';
+
+function Harness() {
+  const [open, setOpen] = useState(false);
+  return <CommandPalette open={open} onOpenChange={setOpen} />;
+}
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -14,20 +20,20 @@ beforeEach(() => {
 
 describe('CommandPalette', () => {
   it('does not render dialog content when closed', () => {
-    render(<CommandPalette />);
+    render(<Harness />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('renders when opened via keyboard shortcut', async () => {
     const user = userEvent.setup();
-    render(<CommandPalette />);
+    render(<Harness />);
     await user.keyboard('{Meta>}{Shift>}p{/Shift}{/Meta}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('shows file list when open', async () => {
     const user = userEvent.setup();
-    render(<CommandPalette />);
+    render(<Harness />);
     await user.keyboard('{Meta>}{Shift>}p{/Shift}{/Meta}');
     expect(screen.getByText('intro.md')).toBeInTheDocument();
     expect(screen.getByText('architecture.md')).toBeInTheDocument();
@@ -35,7 +41,7 @@ describe('CommandPalette', () => {
 
   it('shows editor mode commands when open', async () => {
     const user = userEvent.setup();
-    render(<CommandPalette />);
+    render(<Harness />);
     await user.keyboard('{Meta>}{Shift>}p{/Shift}{/Meta}');
     expect(screen.getByText(/Switch to Edit Mode/)).toBeInTheDocument();
     expect(screen.getByText(/Switch to Preview Mode/)).toBeInTheDocument();
@@ -44,7 +50,7 @@ describe('CommandPalette', () => {
 
   it('shows editor setting commands when open', async () => {
     const user = userEvent.setup();
-    render(<CommandPalette />);
+    render(<Harness />);
     await user.keyboard('{Meta>}{Shift>}p{/Shift}{/Meta}');
     expect(screen.getByText(/Increase Font Size/)).toBeInTheDocument();
     expect(screen.getByText(/Decrease Font Size/)).toBeInTheDocument();

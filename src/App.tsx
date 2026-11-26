@@ -29,6 +29,7 @@ function App() {
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
   const isMobile = useIsMobile();
 
@@ -105,6 +106,7 @@ function App() {
           onNewFile={handleNewFile}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onOpenCompose={() => setIsComposeOpen(true)}
+          onOpenCommandPalette={() => setIsPaletteOpen(true)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
           readOnly={isMobile}
@@ -154,6 +156,8 @@ function App() {
         </div>
         <StatusBar />
         <CommandPalette
+          open={isPaletteOpen}
+          onOpenChange={setIsPaletteOpen}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}

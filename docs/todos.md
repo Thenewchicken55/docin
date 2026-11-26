@@ -13,7 +13,6 @@ let this file drift into fiction.
 
 ## P1 — obvious broken behavior
 
-- [ ] Wire `Insert → Command Palette…` (K4).
 - [ ] Make font size affect CodeMirror (K5).
 - [ ] Make the word-wrap toggle work (K6).
 - [ ] Apply a light CodeMirror theme in light mode (K7).
