@@ -1,10 +1,10 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Group as ResizablePanelGroup, Panel as ResizablePanel, Separator as ResizableHandle } from 'react-resizable-panels';
 import { MenuBar } from './components/MenuBar';
 import { SidebarTabs } from './components/sidebar/SidebarTabs';
 import { MarkdownEditor } from './components/editor/MarkdownEditor';
 import { LintPanel } from './components/linting/LintPanel';
-import { MobileBlocker } from './components/mobile/MobileBlocker';
+import { MobileWorkspace } from './components/mobile/MobileWorkspace';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
 import { CompositionModal } from './components/modal/CompositionModal';
@@ -12,6 +12,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useWorkspaceStore } from './store/workspaceStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useIsMobile } from './hooks/useIsMobile';
 import { lintReferences } from './lib/linting/referenceParser';
 
 function App() {
@@ -27,6 +28,7 @@ function App() {
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const resolved = theme === 'auto'
@@ -53,19 +55,23 @@ function App() {
 
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [newFileName, setNewFileName] = useState('');
+  const newFileNameRef = useRef('');
 
   const handleNewFile = useCallback(() => {
     setNewFileName('');
+    newFileNameRef.current = '';
     setNewFileOpen(true);
   }, []);
 
   const handleCreateFile = useCallback(() => {
-    if (newFileName.trim()) {
-      addFile(newFileName.trim());
+    const name = newFileNameRef.current.trim();
+    if (name) {
+      addFile(name);
       setNewFileName('');
+      newFileNameRef.current = '';
       setNewFileOpen(false);
     }
-  }, [newFileName, addFile]);
+  }, [addFile]);
 
   const handleSave = useCallback(() => {
     useWorkspaceStore.getState().markSaved();
@@ -92,46 +98,55 @@ function App() {
 
   return (
     <>
-      <MobileBlocker />
       <div className="app-shell-ide">
         <MenuBar
           onNewFile={handleNewFile}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onOpenCompose={() => setIsComposeOpen(true)}
+          readOnly={isMobile}
         />
         <div className="app-main">
-          <ResizablePanelGroup orientation="horizontal" className="app-workspace">
-            {sidebarVisible && (
-              <>
-                <ResizablePanel defaultSize="20%" minSize="15%" maxSize="35%">
-                  <SidebarTabs
-                    files={files}
-                    selectedPath={selectedPath}
-                    onSelect={setSelectedPath}
-                    onAddFile={(name) => addFile(name)}
-                    onRenameFile={renameFile}
-                    onDeleteFile={deleteFile}
-                    onComposeClick={() => setIsComposeOpen(true)}
-                    markdown={selectedFile?.content ?? ''}
-                  />
-                </ResizablePanel>
-                <ResizableHandle className="resize-handle" />
-              </>
-            )}
-            <ResizablePanel defaultSize={`${100 - (sidebarVisible ? 20 : 0) - (lintCount > 0 ? 22 : 0)}%`} minSize="40%">
-              <main className="editor-pane">
-                <MarkdownEditor file={selectedFile} />
-              </main>
-            </ResizablePanel>
-            {lintCount > 0 && (
-              <>
-                <ResizableHandle className="resize-handle" />
-                <ResizablePanel defaultSize="22%" minSize="15%" maxSize="30%">
-                  <LintPanel errors={lintErrors} />
-                </ResizablePanel>
-              </>
-            )}
-          </ResizablePanelGroup>
+          {isMobile ? (
+            <MobileWorkspace
+              files={files}
+              selectedPath={selectedPath}
+              selectedFile={selectedFile}
+              onSelect={setSelectedPath}
+            />
+          ) : (
+            <ResizablePanelGroup orientation="horizontal" className="app-workspace">
+              {sidebarVisible && (
+                <>
+                  <ResizablePanel defaultSize="20%" minSize="15%" maxSize="35%">
+                    <SidebarTabs
+                      files={files}
+                      selectedPath={selectedPath}
+                      onSelect={setSelectedPath}
+                      onAddFile={(name) => addFile(name)}
+                      onRenameFile={renameFile}
+                      onDeleteFile={deleteFile}
+                      onComposeClick={() => setIsComposeOpen(true)}
+                      markdown={selectedFile?.content ?? ''}
+                    />
+                  </ResizablePanel>
+                  <ResizableHandle className="resize-handle" />
+                </>
+              )}
+              <ResizablePanel defaultSize={`${100 - (sidebarVisible ? 20 : 0) - (lintCount > 0 ? 22 : 0)}%`} minSize="40%">
+                <main className="editor-pane">
+                  <MarkdownEditor file={selectedFile} />
+                </main>
+              </ResizablePanel>
+              {lintCount > 0 && (
+                <>
+                  <ResizableHandle className="resize-handle" />
+                  <ResizablePanel defaultSize="22%" minSize="15%" maxSize="30%">
+                    <LintPanel errors={lintErrors} />
+                  </ResizablePanel>
+                </>
+              )}
+            </ResizablePanelGroup>
+          )}
         </div>
         <StatusBar />
         <CommandPalette onToggleSidebar={() => setSidebarVisible((v) => !v)} />
@@ -150,7 +165,7 @@ function App() {
               <input
                 type="text"
                 value={newFileName}
-                onChange={(e) => setNewFileName(e.target.value)}
+                onChange={(e) => { setNewFileName(e.target.value); newFileNameRef.current = e.target.value; }}
                 placeholder="filename.md"
                 className="dialog-input"
                 autoFocus

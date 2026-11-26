@@ -14,6 +14,20 @@ if (typeof HTMLElement.prototype.scrollIntoView === 'undefined') {
   HTMLElement.prototype.scrollIntoView = function () {};
 }
 
+// Polyfill matchMedia for jsdom (needed by theme detection / responsive hooks)
+if (typeof window.matchMedia === 'undefined') {
+  window.matchMedia = (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }) as unknown as MediaQueryList;
+}
+
 // Polyfill localStorage for jsdom test environment
 if (typeof globalThis.localStorage === 'undefined') {
   const store = new Map<string, string>();

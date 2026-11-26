@@ -8,9 +8,10 @@ type MenuBarProps = {
   onOpenCommandPalette?: () => void;
   onOpenCompose?: () => void;
   onToggleSidebar?: () => void;
+  readOnly?: boolean;
 };
 
-export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onToggleSidebar }: MenuBarProps) {
+export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onToggleSidebar, readOnly }: MenuBarProps) {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const menuBarRef = useRef<HTMLDivElement>(null);
@@ -44,7 +45,7 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
 
   const close = () => setActiveMenu(null);
 
-  const menus: Record<string, { label: string; items: { label: string; shortcut?: string; action?: () => void; separator?: boolean; checked?: boolean; disabled?: boolean }[] }> = {
+  const allMenus: Record<string, { label: string; items: { label: string; shortcut?: string; action?: () => void; separator?: boolean; checked?: boolean; disabled?: boolean }[] }> = {
     file: {
       label: 'File',
       items: [
@@ -97,6 +98,18 @@ export function MenuBar({ onNewFile, onOpenCommandPalette, onOpenCompose, onTogg
       ],
     },
   };
+
+  const menus = readOnly
+    ? {
+        view: {
+          label: 'View',
+          items: [
+            { label: 'Increase Font Size', shortcut: '⌘+', action: () => { setFontSize(Math.min(fontSize + 2, 32)); close(); } },
+            { label: 'Decrease Font Size', shortcut: '⌘-', action: () => { setFontSize(Math.max(fontSize - 2, 10)); close(); } },
+          ],
+        },
+      }
+    : allMenus;
 
   const selectedFile = selectedPath ? useWorkspaceStore.getState().files.find(f => f.path === selectedPath) : null;
 

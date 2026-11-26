@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Command } from 'cmdk';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
@@ -12,6 +12,7 @@ export function CommandPalette({ onToggleSidebar }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
   const [subView, setSubView] = useState<SubView>(null);
   const [newFileName, setNewFileName] = useState('');
+  const newFileNameRef = useRef('');
   const files = useWorkspaceStore((s) => s.files);
   const addFile = useWorkspaceStore((s) => s.addFile);
   const deleteFile = useWorkspaceStore((s) => s.deleteFile);
@@ -42,12 +43,15 @@ export function CommandPalette({ onToggleSidebar }: CommandPaletteProps) {
     setOpen(false);
     setSubView(null);
     setNewFileName('');
+    newFileNameRef.current = '';
   };
 
   const handleCreateFile = () => {
-    if (newFileName.trim()) {
-      addFile(newFileName.trim());
+    const name = newFileNameRef.current.trim();
+    if (name) {
+      addFile(name);
       setNewFileName('');
+      newFileNameRef.current = '';
       setOpen(false);
       setSubView(null);
     }
@@ -72,7 +76,7 @@ export function CommandPalette({ onToggleSidebar }: CommandPaletteProps) {
         <Command.Input
           placeholder="Enter file name (e.g. notes.md)..."
           value={newFileName}
-          onValueChange={setNewFileName}
+          onValueChange={(v) => { setNewFileName(v); newFileNameRef.current = v; }}
           onKeyDown={(e) => { if (e.key === 'Enter') handleCreateFile(); }}
         />
         <Command.List>
