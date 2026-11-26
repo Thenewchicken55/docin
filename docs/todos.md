@@ -1,8 +1,9 @@
 # TODOs
 
 Prioritised so the next session can start without re-triaging. IDs match
-[known-issues.md](./known-issues.md). Check items off or delete them as you go; do not let
-this file drift into fiction.
+[known-issues.md](./known-issues.md). **Delete an item when it is done** — do not tick it and
+leave it, and remove its `K<n>` reference from `known-issues.md` if the issue is closed. Do not
+let this file drift into fiction.
 
 ## P0 — finish the pull and stabilize the baseline
 
@@ -12,9 +13,6 @@ this file drift into fiction.
 - [ ] Once the WIP is safe in a commit, delete the recovery branches `backup/pre-pull-7f31762`
       and `backup/local-20261126-081101` and drop `stash@{0}` / `stash@{1}`. Do not do this
       before verifying the WIP, and do not push without asking.
-- [ ] Get `bun run type-check`, `bun run lint` and the Vitest suite green on a clean checkout
-      (fix the local Node/simdjson install if needed — K19).
-- [x] Fix CI so it actually runs the suite: `bun test` → `bun run test` (K2).
 
 ## P1 — obvious broken behavior
 
@@ -76,10 +74,10 @@ Dependencies exist, features do not:
 
 ## Docs housekeeping
 
-- [x] Update the root `README.md`: `bun test` wording fixed, link to this folder added.
 - [ ] Still stale in the root `README.md`: mobile is preview-only, not blocked (K17).
 - [ ] Move `plan.md` and `IMPLEMENTATION_PLAN.md` into `docs/history/` or delete them — they
       describe the pre-migration app and mislead new contributors.
-- [ ] Keep [known-issues.md](./known-issues.md) and this file in sync when you close items.
+- [ ] Closing an issue means deleting it from [known-issues.md](./known-issues.md) and this file,
+      and removing its `K<n>` references — see [conventions.md](./conventions.md).
 - [ ] If a convention changes (new CSS variable set, new store slice, new test helper),
       update [conventions.md](./conventions.md) in the same PR.

@@ -2,10 +2,14 @@
 
 Verified against the code on 2026-11-26. Severity reflects user impact, not effort.
 
+**Open issues only.** When one of these is fixed, delete its entry and every reference to it —
+no "fixed" markers, no tombstones. IDs are permanent identifiers: gaps mean "fixed and
+removed", so do not renumber. See the Documentation section of
+[conventions.md](./conventions.md).
+
 | ID | Severity | Area | Summary |
 | --- | --- | --- | --- |
 | K1 | High | Persistence | Documents never touch the filesystem; everything lives in `localStorage` |
-| K2 | Fixed | CI | CI ran `bun test` (Bun's runner) instead of Vitest |
 | K3 | High | E2E | Playwright waits on port 5173 while `vite preview` serves 4173 |
 | K4 | Medium | Menu | `Insert → Command Palette…` is a no-op |
 | K5 | Medium | Editor | Font size setting does not change the editor font |
@@ -22,7 +26,6 @@ Verified against the code on 2026-11-26. Severity reflects user impact, not effo
 | K16 | Low | Lint | Only the first reference per line is checked |
 | K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
 | K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
-| K19 | Low | Toolchain | A broken Homebrew Node once made npm-style scripts fail (resolved by reinstall) |
 
 ---
 
@@ -40,14 +43,6 @@ Rust filesystem commands, but nothing imports it. Consequences:
 **Next step:** decide the persistence story before building more file features — either
 (a) make Tauri authoritative with a folder picker + read on boot + write on save, or (b) keep
 `localStorage`/IndexedDB and stop calling it a filesystem. `idb` is already a dependency.
-
-## K2 — CI ran the wrong test runner (fixed)
-
-`.github/workflows/ci.yml` used to run `bun test` in the `Tests` step. Bun intercepts that
-subcommand and runs its own runner instead of `vitest run`, so ~41 jsdom-dependent component
-tests failed while the local Vitest run was green. The step now runs `bun run test`, and the
-coverage artifact upload uses `if-no-files-found: ignore` since a plain run writes no
-`coverage/`. If this regresses, check whether someone "simplified" it back to `bun test`.
 
 ## K3 — E2E web server port mismatch
 
@@ -166,7 +161,6 @@ references only reports the first. Use `matchAll` if multi-reference lines matte
 
 - Root `README.md` says mobile is blocked ("desktop-only, min 768px"); the WIP replaces that
   with a preview-only mobile workspace.
-- Root `README.md` says `bun test` runs Vitest; it does not.
 - `plan.md` is a pasted assistant transcript, and `IMPLEMENTATION_PLAN.md` describes the
   pre-Zustand/pre-CodeMirror state ("no global state manager", files that already exist).
   Archive both (for example `docs/history/`) or delete them; keep this folder as the accurate
@@ -177,11 +171,3 @@ references only reports the first. Use `matchAll` if multi-reference lines matte
 `src-tauri/tauri.conf.json` sets `"security": { "csp": null }`. User Markdown is sanitised by
 `rehype-sanitize`, which limits the risk, but a restrictive CSP is still expected before
 distributing binaries. Note that the preview intentionally loads remote images/links.
-
-## K19 — Local Node install breaks npm-style scripts
-
-Seen on one development machine and **resolved by reinstalling Node**; `bun run type-check`
-returns 0 as of 2026-11-26. Keep this as troubleshooting context, not an open bug. Symptom:
-`dyld: Library not loaded: /usr/local/opt/simdjson/lib/libsimdjson.33.dylib` from the Homebrew
-`node` binary. Workaround: run `bun node_modules/typescript/lib/tsc.js --noEmit`; fix:
-`brew reinstall node` (or `brew reinstall simdjson`).

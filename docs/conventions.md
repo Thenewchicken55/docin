@@ -99,6 +99,23 @@ then fix the doc.
 - Do not commit build output (`dist/`, `src-tauri/target/`) or `*.tsbuildinfo`.
 - Never push, tag, or publish without explicit authorization.
 
+## Documentation
+
+- `docs/` is the source of truth for orientation, architecture and process; the root
+  `README.md` is user-facing. When a doc and the code disagree, fix the doc in the same commit
+  as the code change.
+- **`docs/known-issues.md` lists open issues only.** It is a working list, not a changelog:
+  when an issue is fixed, delete its section and its table row, and remove every `K<n>`
+  reference to it elsewhere (`todos.md`, `testing.md`, `decisions.md`, code comments). Do not
+  mark it "fixed" or "resolved" and do not leave a tombstone.
+- Issue IDs are permanent identifiers rather than a sequence. After deleting an entry, do not
+  renumber the rest: a gap means "fixed and removed".
+- If a fix carries a trap or trade-off worth remembering, record it where it belongs —
+  `decisions.md` for the choice, `development.md`/`testing.md` for a debugging or command
+  caveat — instead of keeping the issue entry alive.
+- The same applies to finished work in `todos.md`: delete the completed item, do not tick it
+  and leave it.
+
 ## Accessibility
 
 - Keep the ARIA the menubar already has: `role="menubar"` on the container, `role="menuitem"`

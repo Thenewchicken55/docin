@@ -62,7 +62,8 @@ webview.
 call standard binaries (`vite`, `tsc`, `eslint`, `vitest`) so they run under any runner.
 **Consequences:** fast installs and a single lockfile. Two traps: bare `bun test` selects Bun's
 test runner instead of Vitest, and `bun run <npm script>` shells out to the system `node`, so a
-broken Node install breaks type-check/build (K19).
+broken Node install breaks type-check/build (symptoms and fix in
+`development.md`).
 
 ## D7 — Percentage panel sizes for react-resizable-panels v4
 
