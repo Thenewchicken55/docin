@@ -127,7 +127,7 @@ Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and 
 | `bun run tauri build` | Build native desktop app |
 | `bun run type-check` | Run TypeScript type checking |
 | `bun run lint` | Run ESLint |
-| `bun test` | Run unit tests (Vitest) |
+| `bun run test` | Run unit tests (Vitest) |
 | `bun run test:watch` | Run tests in watch mode |
 | `bun run test:coverage` | Run tests with coverage |
 | `bun run test:e2e` | Run Playwright E2E tests |
@@ -173,7 +173,7 @@ GitHub Actions workflows are configured in `.github/workflows/`:
 ```bash
 bun run type-check
 bun run lint
-bun test
+bun run test
 bun run build
 ```
 
@@ -182,7 +182,7 @@ bun run build
 ### Unit Tests (Vitest)
 
 ```bash
-bun test                    # Run all tests
+bun run test                # Run all tests
 bun run test:watch          # Watch mode
 bun run test:coverage       # With coverage
 ```
@@ -253,7 +253,7 @@ Contributions are welcome! Here's how to get started:
    ```bash
    bun run type-check
    bun run lint
-   bun test
+   bun run test
    ```
 5. **Submit** a pull request with a clear description of the changes
 

@@ -14,7 +14,7 @@ this file drift into fiction.
       before verifying the WIP, and do not push without asking.
 - [ ] Get `bun run type-check`, `bun run lint` and the Vitest suite green on a clean checkout
       (fix the local Node/simdjson install if needed — K19).
-- [ ] Fix CI so it actually runs the suite: `bun test` → `bun run test` (K2).
+- [x] Fix CI so it actually runs the suite: `bun test` → `bun run test` (K2).
 
 ## P1 — obvious broken behavior
 
@@ -76,8 +76,8 @@ Dependencies exist, features do not:
 
 ## Docs housekeeping
 
-- [ ] Update the root `README.md`: mobile is preview-only, not blocked (K17); `bun test`
-      wording; link this folder.
+- [x] Update the root `README.md`: `bun test` wording fixed, link to this folder added.
+- [ ] Still stale in the root `README.md`: mobile is preview-only, not blocked (K17).
 - [ ] Move `plan.md` and `IMPLEMENTATION_PLAN.md` into `docs/history/` or delete them — they
       describe the pre-migration app and mislead new contributors.
 - [ ] Keep [known-issues.md](./known-issues.md) and this file in sync when you close items.

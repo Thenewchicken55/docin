@@ -135,7 +135,7 @@ some setups, so the two can hold different document sets.
 `.github/workflows/ci.yml` runs on push to `main`/`master`/`develop` and PRs to `main`/`master`:
 
 1. **test** job: `bun install --frozen-lockfile` → `bun run type-check` → `bun run lint` →
-   `bun test` (⚠ this is Bun's runner — see above).
+   `bun run test` (Vitest; it used to run bare `bun test`, i.e. Bun's runner — see above).
 2. **build** job: `bun run build`, uploads `dist/`.
 3. **tauri-build** matrix (macOS, Windows, Ubuntu 22.04): installs Rust + Linux deps and runs
    `tauri-apps/tauri-action`, uploading platform bundles.

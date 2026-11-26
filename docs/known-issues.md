@@ -5,7 +5,7 @@ Verified against the code on 2026-11-26. Severity reflects user impact, not effo
 | ID | Severity | Area | Summary |
 | --- | --- | --- | --- |
 | K1 | High | Persistence | Documents never touch the filesystem; everything lives in `localStorage` |
-| K2 | High | CI | CI runs `bun test` (Bun's runner), so the Vitest suite does not run |
+| K2 | Fixed | CI | CI ran `bun test` (Bun's runner) instead of Vitest |
 | K3 | High | E2E | Playwright waits on port 5173 while `vite preview` serves 4173 |
 | K4 | Medium | Menu | `Insert → Command Palette…` is a no-op |
 | K5 | Medium | Editor | Font size setting does not change the editor font |
@@ -41,12 +41,13 @@ Rust filesystem commands, but nothing imports it. Consequences:
 (a) make Tauri authoritative with a folder picker + read on boot + write on save, or (b) keep
 `localStorage`/IndexedDB and stop calling it a filesystem. `idb` is already a dependency.
 
-## K2 — CI runs the wrong test runner
+## K2 — CI ran the wrong test runner (fixed)
 
-`.github/workflows/ci.yml` step `Tests` runs `bun test`. Bun intercepts that subcommand and
-runs its own runner instead of `vitest run`, which fails on this jsdom setup. Local
-`bun run test` is correct. Fix the workflow to `bun run test` (or
-`bun node_modules/vitest/vitest.mjs run`).
+`.github/workflows/ci.yml` used to run `bun test` in the `Tests` step. Bun intercepts that
+subcommand and runs its own runner instead of `vitest run`, so ~41 jsdom-dependent component
+tests failed while the local Vitest run was green. The step now runs `bun run test`, and the
+coverage artifact upload uses `if-no-files-found: ignore` since a plain run writes no
+`coverage/`. If this regresses, check whether someone "simplified" it back to `bun test`.
 
 ## K3 — E2E web server port mismatch
 

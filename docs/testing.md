@@ -110,8 +110,8 @@ it('closes the menu on Escape', async () => {
 - No Tauri command tests; `src/lib/files/tauri.ts` is untested and currently unused.
 - E2E is not green out of the box: wrong preview port in `playwright.config.ts` and a stale
   `.file-name` selector. See K3 and K6 in [known-issues.md](./known-issues.md).
-- CI runs `bun test` instead of `bun run test`, so the unit suite is effectively not executed
-  there. Fix the workflow when you touch it.
+- CI runs `bun run test`; if the suite suddenly fails only on CI with DOM errors, someone
+  changed it back to bare `bun test` (Bun's runner, not Vitest).
 
 ## Adding tests
 
