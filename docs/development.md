@@ -114,11 +114,18 @@ To get starter files back:
 
 ```js
 // DevTools console
-localStorage.removeItem('docin-workspace');
+for (const key of ['docin-workspace', 'docin-workspace.recovery', 'docin-workspace.corrupt']) {
+  localStorage.removeItem(key);
+}
 location.reload();
 ```
 
-The same key is used by the web app and the Tauri webview, but they are separate origins in
+`docin-workspace.recovery` is the backup copy read when the primary payload cannot be parsed;
+`docin-workspace.corrupt` holds an unreadable payload that Docin parked instead of deleting.
+If the app shows the storage banner, saving has stopped (see D11 in
+[decisions.md](./decisions.md)) — export the project before clearing storage.
+
+The same keys are used by the web app and the Tauri webview, but they are separate origins in
 some setups, so the two can hold different document sets.
 
 ## Linting and formatting

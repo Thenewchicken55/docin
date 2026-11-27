@@ -70,7 +70,7 @@ src-tauri/src/lib.rs       Tauri builder + create/rename/delete/read_file comman
 CodeMirror doc change
   → MarkdownEditor updateListener
   → store.updateFileContent(path, content)   // sets isDirty = true
-  → Zustand persist middleware writes {files, selectedPath, …} to localStorage "docin-workspace"
+  → Zustand persist → createSafeStorage coalesces a write (300 ms) to localStorage "docin-workspace"
   → subscribed components re-render (StatusBar counts, preview, outline, lint)
 ```
 
@@ -90,8 +90,14 @@ Store state: `files`, `selectedPath`, `projectName`, `compositionPaths`, `editor
   the View menu, and ⌘1/⌘2/⌘3.
 - ⌘S, `File → Save`, and the editor keymap call `markSaved()`.
 - Auto-save (on by default) is a 2-second debounce in `App.tsx` that also calls `markSaved()`.
-- Neither path writes a file. Persistence is the localStorage write performed by Zustand on
-  every state change. See K1 in [known-issues.md](./known-issues.md).
+- Neither path writes a file. `markSaved()` only clears `isDirty`; what actually persists the
+  document is the store write, and it persists on every state change.
+- Persistence goes through `src/lib/persistence/storage.ts` (D11): writes are coalesced into a
+  300 ms window and flushed on `pagehide`/`visibilitychange`, the payload is versioned and
+  normalized by `normalizeWorkspace` on read, a recovery copy is refreshed every 30 s, and an
+  unreadable payload is parked under `docin-workspace.corrupt` rather than deleted. Write
+  failures publish to `src/lib/persistence/health.ts` and render in `PersistenceNotice`.
+- See K1 in [known-issues.md](./known-issues.md): none of this is a filesystem.
 
 ### Preview
 

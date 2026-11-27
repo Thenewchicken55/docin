@@ -24,12 +24,14 @@ removed", so do not renumber. See the Documentation section of
 | K16 | Low | Lint | Only the first reference per line is checked |
 | K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
 | K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
+| K20 | Medium | Import | Folder import relies on `webkitdirectory`, so in a webview without it the dialog only offers a file picker |
 
 ---
 
 ## K1 — Documents are virtual
 
-`workspaceStore.ts` persists the whole document set under `localStorage["docin-workspace"]`.
+`workspaceStore.ts` persists the whole document set under `localStorage["docin-workspace"]`
+(debounced and versioned, with quota failures surfaced — see D11).
 `markSaved()` only flips `isDirty` and records a timestamp. `src/lib/files/tauri.ts` wraps real
 Rust filesystem commands, but nothing imports it. Consequences:
 
@@ -144,6 +146,17 @@ references only reports the first. Use `matchAll` if multi-reference lines matte
   pre-Zustand/pre-CodeMirror state ("no global state manager", files that already exist).
   Archive both (for example `docs/history/`) or delete them; keep this folder as the accurate
   source.
+
+## K20 — Folder import depends on `webkitdirectory`
+
+`ProjectModal` flags a hidden `<input type="file">` with `webkitdirectory` after mount and
+calls it from "Choose folder...". Where the webview does not implement that attribute (reported
+in the desktop shell), the button opens an ordinary file picker, so a project folder cannot be
+chosen and the dialog looks like it wants a single file. The `.zip` path always works.
+
+**Next step:** feature-detect the attribute and, when it is missing, either hide the folder
+button with an explanation or read the folder through `tauri-plugin-dialog` and scoped Rust
+commands. Never treat a single picked file as a project.
 
 ## K18 — CSP disabled
 

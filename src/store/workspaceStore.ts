@@ -3,6 +3,11 @@ import { persist } from 'zustand/middleware';
 import type { DocumentFile } from '../types/workspace';
 import { starterFiles } from '../lib/files/workspace';
 import { planFileMerge, type MergeResult, type ProjectSettings } from '../lib/project/format';
+import { createSafeStorage, PERSIST_KEY } from '../lib/persistence/storage';
+import {
+  WORKSPACE_SCHEMA_VERSION,
+  normalizeWorkspace,
+} from '../lib/persistence/migrateWorkspace';
 
 export type EditorMode = 'edit' | 'preview' | 'split';
 
@@ -61,6 +66,8 @@ const initialState = {
   lastSaved: null,
   isDirty: false,
 };
+
+const workspaceStorage = createSafeStorage<WorkspaceState>({});
 
 export const useWorkspaceStore = create<WorkspaceState>()(
   persist(
@@ -151,6 +158,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       markSaved: () => set({ isDirty: false, lastSaved: Date.now() }),
       reset: () => set(initialState),
     }),
-    { name: 'docin-workspace' }
+    {
+      name: PERSIST_KEY,
+      version: WORKSPACE_SCHEMA_VERSION,
+      storage: workspaceStorage,
+      // Both paths end in normalizeWorkspace: a payload that is well-formed version 2
+      // but structurally wrong must not reach the app just because no migration ran.
+      migrate: (persisted) => persisted as WorkspaceState,
+      merge: (persisted, current) => ({ ...current, ...normalizeWorkspace(persisted) }),
+    }
   )
 );
+
+/** Writes any pending debounced state immediately. Used by tests and page-hide handlers. */
+export function flushWorkspacePersistence(): boolean {
+  return workspaceStorage.flush();
+}

@@ -7,6 +7,7 @@ import { LintPanel } from './components/linting/LintPanel';
 import { MobileWorkspace } from './components/mobile/MobileWorkspace';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
+import { PersistenceNotice } from './components/PersistenceNotice';
 import { CompositionModal } from './components/modal/CompositionModal';
 import { ProjectModal } from './components/modal/ProjectModal';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -111,6 +112,7 @@ function App() {
           onExportProject={() => setProjectMode('export')}
           readOnly={isMobile}
         />
+        <PersistenceNotice />
         <div className="app-main">
           {isMobile ? (
             <MobileWorkspace

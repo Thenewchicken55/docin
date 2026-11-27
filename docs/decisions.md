@@ -80,6 +80,27 @@ the interchange layer, not a replacement for K1. Anything added to the format mu
 `schemaVersion` and be handled by `parseProject`. Paths are attacker-controlled on import, so
 validation lives in `lib/project/format.ts` and is covered by tests.
 
+## D11 — Persistence is debounced, versioned, and reports failures
+
+**Context:** `persist` wrote the whole workspace to `localStorage` on every keystroke,
+swallowed quota errors after logging them, and rehydrated whatever it found with no
+validation — so a malformed blob reset the app to the template documents without a word.
+Because of K1 this storage is the only copy of the user's work, which makes silent failure
+the worst possible outcome.
+**Decision:** `src/lib/persistence/storage.ts` wraps `localStorage` as a Zustand
+`PersistStorage`. Writes coalesce into a 300 ms window and flush on
+`pagehide`/`visibilitychange`; a failed write keeps its pending payload so a later attempt can
+succeed; an unreadable payload is parked under `docin-workspace.corrupt` instead of being
+overwritten; a `docin-workspace.recovery` copy is refreshed every 30 s and read when the
+primary copy cannot be parsed (which then repairs it). Failures publish through
+`lib/persistence/health.ts` into the `PersistenceNotice` banner. `version: 2` plus
+`normalizeWorkspace` bounds every field on read, including for payloads already at the
+current version.
+**Consequences:** typing no longer re-serializes the workspace per character, full or blocked
+storage is visible instead of silent, and a corrupt primary copy boots from the backup. The
+banner is the contract: while it is showing, files are not being saved. Any newly persisted
+field must be added to `normalizeWorkspace` or it is dropped on reload.
+
 ## D7 — Percentage panel sizes for react-resizable-panels v4
 
 **Context:** a bug made panels collapse; v4 treats numeric `defaultSize`/`minSize` as pixels.

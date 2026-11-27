@@ -35,7 +35,7 @@ Current status (2026-11-26): 20 test files / 127 tests, all passing via
 | `ResizeObserver` | cmdk, Radix |
 | `HTMLElement.prototype.scrollIntoView` | cmdk |
 | `window.matchMedia` | theme detection, `useIsMobile` |
-| `localStorage` | Zustand `persist` |
+| `localStorage` | Zustand `persist` via `createSafeStorage` |
 
 Add new global shims there, not in individual files.
 
@@ -126,14 +126,39 @@ it('closes the menu on Escape', async () => {
 
 ## Known test gaps
 
-- No test asserts that persistence round-trips through `localStorage` (only that actions
-  mutate state).
+- Persistence is covered for coalesced writes, quota failures, unreadable payloads and the
+  recovery copy (`lib/persistence/storage.test.ts`, `lib/persistence/migrateWorkspace.test.ts`,
+  `store/persistence.test.ts`). Nothing drives a genuine quota exhaustion in a browser yet.
 - No coverage for `MobileWorkspace` / `useIsMobile` beyond incidental `matchMedia` mocks.
 - No Tauri command tests; `src/lib/files/tauri.ts` is untested and currently unused.
 - E2E covers the main flows but not drag/resize, the outline panel, or keyboard navigation
   inside menus. Add cases there before trusting those paths.
 - CI runs `bun run test`; if the suite suddenly fails only on CI with DOM errors, someone
   changed it back to bare `bun test` (Bun's runner, not Vitest).
+
+## Testing persistence
+
+Do not test the debounce against a real `localStorage` and real timers — the tests would sleep.
+Inject storage and control time instead:
+
+```ts
+const storage = createFakeStorage(); // getItem/setItem/removeItem over a Map
+const safe = createSafeStorage({ storage, attachFlushHandlers: false });
+
+safe.setItem(PERSIST_KEY, { state: { count: 1 } });
+vi.advanceTimersByTime(WRITE_DELAY_MS);
+expect(storage.writes).toEqual([PERSIST_KEY]);
+```
+
+Rules that keep these tests honest:
+
+- Always pass `attachFlushHandlers: false`; window listeners are not what is under test.
+- Reset the health state with `resetPersistenceStatus()` in `beforeEach`, or a failure leaks
+  into the next test.
+- To simulate a failure, throw from the fake `setItem` (a `DOMException` named
+  `QuotaExceededError` for the quota path) rather than monkey-patching `Storage`.
+- Store-level tests can call `useWorkspaceStore.persist.rehydrate()` after seeding
+  `localStorage`; that exercises the real `merge`/`normalizeWorkspace` path without a reload.
 
 ## Adding tests
 

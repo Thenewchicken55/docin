@@ -1454,6 +1454,39 @@ button {
   margin-bottom: 12px;
 }
 
+.persistence-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--info) 12%, var(--bg-secondary));
+  border-bottom: 1px solid var(--border);
+}
+
+.persistence-notice-error {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--error) 16%, var(--bg-secondary));
+  border-bottom-color: var(--error);
+}
+
+.persistence-notice-dismiss {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.persistence-notice-dismiss:hover {
+  background: var(--bg-hover);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
