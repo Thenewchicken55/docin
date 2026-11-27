@@ -16,7 +16,7 @@ bun run test:e2e
 built-in runner and fails in this project. If `bun run` itself is broken by the local Node
 install, call the Vitest binary directly as above.
 
-Current status (2026-11-26): 17 test files / 106 tests, all passing via
+Current status (2026-11-26): 20 test files / 127 tests, all passing via
 `bun node_modules/vitest/vitest.mjs run`; `tsc --noEmit` is clean. E2E was not run.
 
 ## Configuration
@@ -73,9 +73,28 @@ Components:
 | `src/components/modal/ProjectModal.test.tsx` | real zip export/import round-trip, replace vs merge, error alerts |
 | `src/components/editor/MarkdownEditor.test.tsx` | editor mount, mode toggle |
 
-E2E (`e2e/app.spec.ts`, Playwright, Chromium): title, sidebar title, menubar, status bar,
-file list, palette shortcut, mode switching, editor pane presence. Treat these as smoke tests;
-two of them are stale (see below).
+### E2E (real browser)
+
+`bun run test:e2e` builds, serves `dist/` on 127.0.0.1:4173, and runs Playwright. This is the
+only layer that can see layout, stacking and real keyboard events — jsdom happily passes a
+dialog that renders underneath its overlay.
+
+| Spec | Covers |
+| --- | --- |
+| `e2e/app.spec.ts` | shell, tree, selection, typing updates the preview, modes, theme, View menu |
+| `e2e/dialogs.spec.ts` | New File / Delete / Export / Import / Compose: geometry, create + cancel flows |
+| `e2e/palette.spec.ts` | Ctrl+Shift+P, Insert → Command Palette, sub-views, commands |
+| `e2e/project.spec.ts` | zip download name, import replace/merge, bad zip, schema refusal |
+| `e2e/mobile.spec.ts` | 390px preview-only workspace, reduced menubar, tab switching, widening |
+
+`e2e/helpers.ts` holds `expectDialogOnTop` — every dialog assertion checks that the box is
+fully on screen, centered on both axes, the topmost element at its center, and painted above
+its backdrop. Use it for any new dialog; a dialog that is off-screen or under the overlay is
+invisible to every other test layer.
+
+On macOS 13 Playwright's bundled Chromium is unsupported (`Playwright does not support
+chromium on mac13`). Run `PLAYWRIGHT_CHANNEL=chrome bun run test:e2e` to use installed Google
+Chrome; CI keeps the bundled browser on Ubuntu.
 
 ## Patterns
 
@@ -111,8 +130,8 @@ it('closes the menu on Escape', async () => {
   mutate state).
 - No coverage for `MobileWorkspace` / `useIsMobile` beyond incidental `matchMedia` mocks.
 - No Tauri command tests; `src/lib/files/tauri.ts` is untested and currently unused.
-- E2E is not green out of the box: wrong preview port in `playwright.config.ts` and a stale
-  `.file-name` selector. See K3 and K6 in [known-issues.md](./known-issues.md).
+- E2E covers the main flows but not drag/resize, the outline panel, or keyboard navigation
+  inside menus. Add cases there before trusting those paths.
 - CI runs `bun run test`; if the suite suddenly fails only on CI with DOM errors, someone
   changed it back to bare `bun test` (Bun's runner, not Vitest).
 

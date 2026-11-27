@@ -16,7 +16,6 @@ let this file drift into fiction.
 - [ ] Make font size affect CodeMirror (K5).
 - [ ] Make the word-wrap toggle work (K6).
 - [ ] Apply a light CodeMirror theme in light mode (K7).
-- [ ] Fix Playwright's port and the stale `.file-name` selector (K3).
 - [ ] Route sidebar delete through the existing confirmation dialog (K11).
 - [ ] Read `files` reactively in `MenuBar` (K14).
 - [ ] Gate desktop shortcuts in mobile/read-only mode (K15).

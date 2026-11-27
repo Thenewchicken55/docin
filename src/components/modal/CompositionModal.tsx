@@ -42,7 +42,13 @@ export function CompositionModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()}>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Compose Document"
+        onClick={e => e.stopPropagation()}
+      >
         <div className="modal-header">
           <h2>Compose Document</h2>
           <button className="close-button" onClick={onClose}>×</button>

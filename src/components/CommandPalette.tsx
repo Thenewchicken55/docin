@@ -48,7 +48,8 @@ export function CommandPalette({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'p') {
+      // Shift makes `key` uppercase in real browsers, so compare case-insensitively.
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         toggle();
       }

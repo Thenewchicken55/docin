@@ -17,46 +17,48 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers) {
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      // Shift (and caps lock) make `key` uppercase in real browsers.
+      const key = e.key.toLowerCase();
 
-      if (mod && e.key === 's') {
+      if (mod && key === 's') {
         e.preventDefault();
         handlers.onSave?.();
         useWorkspaceStore.getState().markSaved();
       }
 
-      if (mod && e.shiftKey && e.key === 'p') {
+      if (mod && e.shiftKey && key === 'p') {
         e.preventDefault();
         handlers.onOpenCommandPalette?.();
       }
 
-      if (mod && e.key === 'b') {
+      if (mod && key === 'b') {
         e.preventDefault();
         handlers.onToggleSidebar?.();
       }
 
-      if (mod && e.key === 'n') {
+      if (mod && key === 'n') {
         e.preventDefault();
         handlers.onNewFile?.();
       }
 
-      if (mod && e.key === '1') {
+      if (mod && key === '1') {
         e.preventDefault();
         setEditorMode('edit');
       }
-      if (mod && e.key === '2') {
+      if (mod && key === '2') {
         e.preventDefault();
         setEditorMode('preview');
       }
-      if (mod && e.key === '3') {
+      if (mod && key === '3') {
         e.preventDefault();
         setEditorMode('split');
       }
 
-      if (mod && e.key === '=') {
+      if (mod && (key === '=' || e.key === '+')) {
         e.preventDefault();
         setFontSize(Math.min(fontSize + 2, 32));
       }
-      if (mod && e.key === '-') {
+      if (mod && key === '-') {
         e.preventDefault();
         setFontSize(Math.max(fontSize - 2, 10));
       }

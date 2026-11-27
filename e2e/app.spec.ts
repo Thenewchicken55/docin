@@ -1,48 +1,60 @@
 import { test, expect } from '@playwright/test';
+import { startFresh } from './helpers';
 
-test.describe('Docin App', () => {
-  test('loads the app with title', async ({ page }) => {
-    await page.goto('/');
+test.beforeEach(async ({ page }) => {
+  await startFresh(page);
+});
+
+test.describe('app shell', () => {
+  test('loads with title, menubar, sidebar and status bar', async ({ page }) => {
     await expect(page).toHaveTitle('Docin');
-  });
-
-  test('shows the sidebar with file list', async ({ page }) => {
-    await page.goto('/');
+    await expect(page.locator('.menu-bar')).toBeVisible();
+    await expect(page.locator('.menu-bar-logo')).toHaveText('Docin');
+    await expect(page.locator('.status-bar')).toBeVisible();
     await expect(page.locator('.sidebar-title')).toHaveText('Docin');
   });
 
-  test('shows the menu bar', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.menu-bar')).toBeVisible();
-    await expect(page.locator('.menu-bar-logo')).toHaveText('Docin');
+  test('lists the starter documents in the tree', async ({ page }) => {
+    await expect(page.locator('.tree-name').first()).toBeVisible();
+    await expect(page.locator('.tree-name')).toHaveText(['docs', 'intro.md', 'architecture.md']);
   });
 
-  test('shows the status bar', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.status-bar')).toBeVisible();
+  test('selecting a file shows it in the editor and the status bar', async ({ page }) => {
+    await page.getByRole('button', { name: 'architecture.md' }).click();
+    await expect(page.locator('.status-bar')).toContainText('architecture.md');
+    await expect(page.locator('.cm-content')).toContainText('Architecture');
   });
 
-  test('displays starter files in the file explorer', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.file-name').first()).toBeVisible();
+  test('typing in the editor updates the preview', async ({ page }) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\n\nHello from the browser suite.');
+    await expect(page.locator('.preview-content')).toContainText('Hello from the browser suite.');
   });
 
-  test('opens command palette with keyboard shortcut', async ({ page }) => {
-    await page.goto('/');
-    await page.keyboard.press('Control+Shift+p');
-    await expect(page.locator('[cmdk-input]')).toBeVisible();
+  test('mode buttons switch the editor mode', async ({ page }) => {
+    await page.locator('.mode-btn', { hasText: 'Edit' }).click();
+    await expect(page.locator('.mode-btn.active')).toHaveText(/Edit/);
+    await page.locator('.mode-btn', { hasText: 'Preview' }).click();
+    await expect(page.locator('.mode-btn.active')).toHaveText(/Preview/);
   });
 
-  test('can switch editor modes', async ({ page }) => {
-    await page.goto('/');
-    const editBtn = page.locator('.mode-btn', { hasText: 'Edit' });
-    await editBtn.click();
-    await expect(editBtn).toHaveClass(/active/);
+  test('theme toggle flips the document theme', async ({ page }) => {
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await page.locator('.status-bar').getByRole('button', { name: /dark|light|auto/i }).click();
+    await expect(html).toHaveAttribute('data-theme', 'light');
   });
 
-  test('shows editor empty state when no file selected', async ({ page }) => {
-    await page.goto('/');
-    // The app should have an editor area
-    await expect(page.locator('.editor-pane')).toBeVisible();
+  test('View menu toggles the sidebar', async ({ page }) => {
+    await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Toggle Sidebar' }).click();
+    await expect(page.locator('.sidebar')).toHaveCount(0);
+  });
+
+  test('unimplemented menu items stay visible and disabled', async ({ page }) => {
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: /Undo/ })).toBeDisabled();
+    await expect(page.getByRole('menuitem', { name: /Find/ })).toBeDisabled();
   });
 });

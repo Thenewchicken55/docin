@@ -29,6 +29,11 @@ vite.config.js
 # Tauri
 src-tauri/target/
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
 # Logs
 logs
 *.log

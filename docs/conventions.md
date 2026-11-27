@@ -87,6 +87,16 @@ then fix the doc.
 - Missing browser APIs belong in `src/test-setup.ts`, not in individual tests.
 - Do not use `bun test`; it selects Bun's runner. See [testing.md](./testing.md).
 
+## Verification
+
+- A UI change is not done when unit tests pass. jsdom has no layout, so anything about
+  position, stacking, overflow or real key events needs an `e2e/` case.
+- Every new dialog or overlay gets `expectDialogOnTop(page)` from `e2e/helpers.ts`, plus a test
+  for its primary action and its cancel path.
+- Menu items, palette commands and shortcuts get one browser test each: the recurring bug in
+  this repo is a control that renders but is wired to nothing (missing prop, wrong `e.key`).
+- When a browser test fails, check first whether the app is wrong rather than the selector.
+
 ## Git
 
 - Conventional Commits, imperative mood, scope where it helps:
