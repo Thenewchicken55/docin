@@ -10,9 +10,6 @@ removed", so do not renumber. See the Documentation section of
 | ID | Severity | Area | Summary |
 | --- | --- | --- | --- |
 | K1 | High | Persistence | Documents never touch the filesystem; everything lives in `localStorage` |
-| K5 | Medium | Editor | Font size setting does not change the editor font |
-| K6 | Medium | Editor | Word-wrap toggle has no effect |
-| K7 | Medium | Editor | Light theme still renders the editor with the dark `oneDark` theme |
 | K8 | Medium | Figures | Figure numbers come from a module-level counter, not from the document |
 | K9 | Medium | Toolbar | Reference/image insert buttons insert hard-coded placeholders |
 | K10 | Medium | Tauri | File commands accept arbitrary paths and are unreachable from the UI |
@@ -25,9 +22,7 @@ removed", so do not renumber. See the Documentation section of
 | K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
 | K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
 | K20 | Medium | Import | Folder import relies on `webkitdirectory`, so in a webview without it the dialog only offers a file picker |
-| K21 | High | Editor | Returning from preview can leave the source editor empty; imports at the same path can leave stale editor content |
 | K22 | High | State | File creation/rename allows duplicate paths; rename/delete leaves composition paths stale |
-| K23 | Low | Theme | Auto theme does not follow operating-system changes while the app stays open |
 | K24 | Medium | Performance | Editor and highlighting ship together in a large initial JavaScript chunk |
 | K25 | Medium | Web | The web manifest does not make the application available offline |
 | K26 | Medium | Distribution | Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized |
@@ -54,31 +49,6 @@ work can leave the browser, but the app itself still never opens or saves a real
 **Next step:** decide the persistence story before building more file features — either
 (a) make Tauri authoritative with a folder picker + read on boot + write on save, or (b) keep
 `localStorage`/IndexedDB and stop calling it a filesystem. `idb` is already a dependency.
-
-## K5 — Font size does not affect the editor
-
-`setFontSize` is wired to ⌘+/⌘-, the View menu and the palette, and `fontSize` is persisted.
-But `MarkdownEditor` hard-codes the CodeMirror theme:
-
-```ts
-'.cm-scroller': { fontFamily: 'var(--font-mono)', fontSize: '14px', lineHeight: '1.6' },
-```
-
-and `createExtensions` does not take `fontSize`. Read the value from the store and interpolate
-it (and add it to the effect dependencies).
-
-## K6 — Word wrap toggle does nothing
-
-`toggleWordWrap` updates the store, but `createExtensions` unconditionally includes
-`EditorView.lineWrapping` and does not read `wordWrap`. Make the extension conditional on the
-store value and re-create/configure the editor when it changes.
-
-## K7 — Light theme editor stays dark
-
-`oneDark` is always added to the extension list. In light theme the chrome switches to light
-variables while the editor keeps `oneDark`'s background and syntax colours. Pick a light
-CodeMirror theme (or a CSS-variable-driven theme) based on the resolved theme, and react to
-theme changes.
 
 ## K8 — Figure numbering is a global counter
 
@@ -121,9 +91,10 @@ or a `dirty: boolean` on `DocumentFile`.
 
 ## K13 — Editor is rebuilt on every file switch
 
-The mount effect depends on `file?.path` and destroys/recreates the `EditorView`, which drops
-undo history, scroll position and selection. Acceptable for now, but a single editor instance
-reconfigured via `view.setState`/compartments would be better.
+The mount effect depends on the selected path and destroys/recreates the `EditorView`, which
+drops undo history, scroll position and selection. Cache per-file `EditorState` and scroll
+positions before switching, and restore them on selection. That cache must also handle
+rename/delete and project replacement; a fresh `EditorState` alone does not preserve undo.
 
 ## K14 — Stale read in `MenuBar`
 
@@ -170,19 +141,6 @@ commands. Never treat a single picked file as a project.
 `rehype-sanitize`, which limits the risk, but a restrictive CSP is still expected before
 distributing binaries. Note that the preview intentionally loads remote images/links.
 
-## K21 — CodeMirror lifecycle misses mode and replacement changes
-
-`MarkdownEditor.tsx` conditionally removes the source container in preview mode, but its
-mount effect does not depend on `editorMode`. Returning to edit/split with the same file
-creates a new empty container without mounting an editor into it. Starting the app in a
-persisted preview mode has the same problem. The effect also ignores replacement content:
-importing a project whose selected path matches the current file updates the store/preview
-but leaves the old CodeMirror document in place. Editing it can overwrite imported content.
-
-**Next step:** tie view creation/destruction to container availability, and synchronize
-external document replacements without echoing ordinary typing back into the editor.
-Cover both paths in browser tests; merely checking the active mode button misses this.
-
 ## K22 — File identities and composition selection can diverge
 
 `workspaceStore.ts` builds `docs/${name}` in `addFile` and `renameFile` without checking for
@@ -193,13 +151,6 @@ can silently disappear from composed output.
 
 **Next step:** enforce unique, normalized paths at the store boundary, report conflicts in
 the calling dialog, and update composition selection atomically with file mutations.
-
-## K23 — Auto theme only resolves once
-
-`App.tsx` reads `matchMedia('(prefers-color-scheme: dark)').matches` in an effect depending
-only on the stored `theme`. Changing the OS appearance while `theme === 'auto'` does not
-re-run it. Subscribe to the media query's `change` event in auto mode and remove the listener
-when leaving auto mode or unmounting.
 
 ## K24 — Large initial bundle
 

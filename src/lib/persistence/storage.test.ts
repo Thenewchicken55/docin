@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -67,7 +68,8 @@ describe('createSafeStorage', () => {
     safe.setItem(PERSIST_KEY, { state: { count: 2 } });
     vi.advanceTimersByTime(100);
     safe.setItem(PERSIST_KEY, { state: { count: 3 } });
-    vi.advanceTimersByTime(WRITE_DELAY_MS);
+    expect(storage.writes).toEqual([]);
+    vi.advanceTimersByTime(WRITE_DELAY_MS - 200);
 
     expect(storage.writes.filter((key) => key === PERSIST_KEY)).toHaveLength(1);
     expect(storedState(storage).state.count).toBe(3);
@@ -133,6 +135,68 @@ describe('createSafeStorage', () => {
     expect(status.message).toMatch(/could not be saved/i);
   });
 
+  it('reports serialization failures and can save the next serializable value', () => {
+    const storage = createFakeStorage();
+    const safe = createSafeStorage<{ self?: unknown }>({ storage, attachFlushHandlers: false });
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    safe.setItem(PERSIST_KEY, { state: circular });
+
+    expect(safe.flush()).toBe(false);
+    expect(storage.writes).toEqual([]);
+    expect(getPersistenceStatus()).toMatchObject({
+      kind: 'write-failed',
+      quotaExceeded: false,
+      message: expect.stringMatching(/could not be serialized/i),
+    });
+
+    safe.setItem(PERSIST_KEY, { state: {} });
+    expect(safe.flush()).toBe(true);
+    expect(storedState(storage).state).toEqual({});
+    expect(getPersistenceStatus().kind).toBe('ok');
+  });
+
+  it('refreshes recovery only at its interval while always saving the primary copy', () => {
+    const storage = createFakeStorage();
+    let time = 1_000;
+    const safe = createSafeStorage({
+      storage,
+      now: () => time,
+      recoveryIntervalMs: 100,
+      attachFlushHandlers: false,
+    });
+    safe.setItem(PERSIST_KEY, { state: { count: 1 } });
+    safe.flush();
+    expect(storedState(storage, RECOVERY_KEY).state.count).toBe(1);
+
+    time += 99;
+    safe.setItem(PERSIST_KEY, { state: { count: 2 } });
+    safe.flush();
+    expect(storedState(storage).state.count).toBe(2);
+    expect(storedState(storage, RECOVERY_KEY).state.count).toBe(1);
+
+    time += 1;
+    safe.setItem(PERSIST_KEY, { state: { count: 3 } });
+    safe.flush();
+    expect(storedState(storage, RECOVERY_KEY).state.count).toBe(3);
+  });
+
+  it('does not report the primary save as failed when only the recovery copy cannot be written', () => {
+    const storage = createFakeStorage();
+    const setItem = storage.setItem;
+    vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      if (key === RECOVERY_KEY) throw new DOMException('storage full', 'QuotaExceededError');
+      setItem(key, value);
+    });
+    const safe = createSafeStorage({ storage, now: () => 100_000, attachFlushHandlers: false });
+    safe.setItem(PERSIST_KEY, { state: { count: 1 } });
+
+    expect(safe.flush()).toBe(true);
+    expect(storedState(storage).state.count).toBe(1);
+    expect(storage.data.has(RECOVERY_KEY)).toBe(false);
+    expect(getPersistenceStatus().kind).toBe('ok');
+  });
+
   it('reports unavailable storage rather than pretending to save', () => {
     const safe = createSafeStorage({ storage: null, attachFlushHandlers: false });
     expect(safe.getItem(PERSIST_KEY)).toBeNull();
@@ -171,6 +235,28 @@ describe('createSafeStorage', () => {
     expect(status.message).toMatch(/could not be read/i);
   });
 
+  it('returns recovered data but keeps the failure visible until repairing the primary succeeds', async () => {
+    const storage = createFakeStorage();
+    storage.data.set(PERSIST_KEY, '{ broken');
+    storage.data.set(RECOVERY_KEY, JSON.stringify({ state: { count: 7 }, version: 1 }));
+    const setItem = storage.setItem;
+    const write = vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      if (key === PERSIST_KEY) throw new DOMException('storage full', 'QuotaExceededError');
+      setItem(key, value);
+    });
+    const safe = createSafeStorage({ storage, attachFlushHandlers: false });
+
+    expect(await safe.getItem(PERSIST_KEY)).toEqual({ state: { count: 7 }, version: 1 });
+    expect(storage.data.get(CORRUPT_KEY)).toBe('{ broken');
+    expect(storage.data.get(PERSIST_KEY)).toBe('{ broken');
+    expect(getPersistenceStatus().kind).toBe('write-failed');
+
+    write.mockImplementation(setItem);
+    expect(safe.flush()).toBe(true);
+    expect(storedState(storage)).toEqual({ state: { count: 7 }, version: 1 });
+    expect(getPersistenceStatus().kind).toBe('ok');
+  });
+
   it('treats a payload without a state field as corrupt', () => {
     const storage = createFakeStorage();
     storage.data.set(PERSIST_KEY, JSON.stringify({ files: [] }));
@@ -180,16 +266,51 @@ describe('createSafeStorage', () => {
     expect(getPersistenceStatus().kind).toBe('corrupt');
   });
 
-  it('removes both the primary and recovery copies', () => {
+  it('removes both copies and cancels pending writes so deleted data cannot reappear', () => {
+    vi.useFakeTimers();
     const storage = createFakeStorage();
     storage.data.set(PERSIST_KEY, JSON.stringify({ state: {} }));
     storage.data.set(RECOVERY_KEY, JSON.stringify({ state: {} }));
     const safe = createSafeStorage({ storage, attachFlushHandlers: false });
+    safe.setItem(PERSIST_KEY, { state: { pending: true } });
 
     safe.removeItem(PERSIST_KEY);
+    vi.advanceTimersByTime(WRITE_DELAY_MS * 2);
+    expect(safe.flush()).toBe(true);
 
     expect(storage.data.has(PERSIST_KEY)).toBe(false);
     expect(storage.data.has(RECOVERY_KEY)).toBe(false);
+    expect(storage.writes).toEqual([]);
+  });
+
+  it('flushes on page hide or hidden visibility, but not when the document remains visible', () => {
+    vi.useFakeTimers();
+    const storage = createFakeStorage();
+    const windowListeners = vi.spyOn(window, 'addEventListener');
+    const documentListeners = vi.spyOn(document, 'addEventListener');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const safe = createSafeStorage({ storage });
+
+    try {
+      safe.setItem(PERSIST_KEY, { state: { count: 1 } });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(storage.data.has(PERSIST_KEY)).toBe(false);
+
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(storedState(storage).state.count).toBe(1);
+
+      safe.setItem(PERSIST_KEY, { state: { count: 2 } });
+      window.dispatchEvent(new Event('pagehide'));
+      expect(storedState(storage).state.count).toBe(2);
+      vi.advanceTimersByTime(WRITE_DELAY_MS);
+      expect(storage.writes.filter((key) => key === PERSIST_KEY)).toHaveLength(2);
+    } finally {
+      const pagehide = windowListeners.mock.calls.find(([event]) => event === 'pagehide')?.[1];
+      const hidden = documentListeners.mock.calls.find(([event]) => event === 'visibilitychange')?.[1];
+      if (pagehide) window.removeEventListener('pagehide', pagehide);
+      if (hidden) document.removeEventListener('visibilitychange', hidden);
+    }
   });
 });
 

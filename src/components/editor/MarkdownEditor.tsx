@@ -1,6 +1,6 @@
-import { useCallback, useRef, useEffect } from 'react';
+import { useCallback, useRef, useEffect, useMemo, useState } from 'react';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { defaultKeymap, indentWithTab, history, historyKeymap } from '@codemirror/commands';
@@ -8,6 +8,7 @@ import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter,
 import { CollapsibleToolbar } from '../toolbar/CollapsibleToolbar';
 import { MarkdownPreview } from '../../lib/markdown/renderer';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
 
@@ -18,7 +19,6 @@ type MarkdownEditorProps = {
 function createExtensions(
   path: string,
   updateFileContent: (path: string, content: string) => void,
-  showLineNumbers: boolean,
   markSaved: () => void,
 ) {
   const updateListener = EditorView.updateListener.of((update) => {
@@ -44,23 +44,27 @@ function createExtensions(
     bracketMatching(),
     foldGutter(),
     markdown(),
-    oneDark,
-    syntaxHighlighting(defaultHighlightStyle),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
     saveKeymap,
     updateListener,
-    EditorView.lineWrapping,
+  ];
+}
+
+function createSettings(fontSize: number, showLineNumbers: boolean, wordWrap: boolean, dark: boolean) {
+  return [
+    ...(wordWrap ? [EditorView.lineWrapping] : []),
     ...(showLineNumbers ? [lineNumbers(), highlightActiveLine(), highlightActiveLineGutter()] : []),
     EditorView.theme({
-      '&': { height: '100%' },
-      '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)', fontSize: '14px', lineHeight: '1.6' },
+      '&': { height: '100%', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' },
+      '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)', fontSize: `${fontSize}px`, lineHeight: '1.6' },
       '.cm-content': { padding: '12px 0' },
       '.cm-gutters': { background: 'var(--bg-secondary)', borderRight: '1px solid var(--border)', color: 'var(--text-muted)' },
       '.cm-activeLineGutter': { background: 'var(--bg-hover)' },
       '.cm-activeLine': { background: 'var(--bg-hover)' },
       '.cm-selectionBackground': { background: 'var(--accent-dim) !important' },
       '.cm-cursor': { borderLeftColor: 'var(--accent)' },
-    }),
+    }, { dark }),
+    ...(dark ? [oneDark] : [syntaxHighlighting(defaultHighlightStyle)]),
   ];
 }
 
@@ -69,33 +73,54 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const editorMode = useWorkspaceStore((s) => s.editorMode);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
   const showLineNumbers = useWorkspaceStore((s) => s.showLineNumbers);
+  const fontSize = useWorkspaceStore((s) => s.fontSize);
+  const wordWrap = useWorkspaceStore((s) => s.wordWrap);
   const markSaved = useWorkspaceStore((s) => s.markSaved);
+  const resolvedTheme = useResolvedTheme();
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const [configuration] = useState(() => new Compartment());
+  const path = file?.path;
+  const content = file?.content ?? '';
+  const extensions = useMemo(
+    () => createExtensions(path ?? '', updateFileContent, markSaved),
+    [path, updateFileContent, markSaved]
+  );
+  const settings = useMemo(
+    () => createSettings(fontSize, showLineNumbers, wordWrap, resolvedTheme === 'dark'),
+    [fontSize, showLineNumbers, wordWrap, resolvedTheme]
+  );
 
   useEffect(() => {
-    if (!file || !editorContainerRef.current) return;
+    if (path === undefined || !editorContainerRef.current) return;
 
-    if (viewRef.current) {
-      viewRef.current.destroy();
-    }
-
-    const state = EditorState.create({
-      doc: file.content,
-      extensions: createExtensions(file.path, updateFileContent, showLineNumbers, markSaved),
-    });
-
-    viewRef.current = new EditorView({
-      state,
+    const view = new EditorView({
+      state: EditorState.create({ extensions: [extensions, configuration.of([])] }),
       parent: editorContainerRef.current,
     });
+    viewRef.current = view;
 
     return () => {
-      viewRef.current?.destroy();
+      view.destroy();
       viewRef.current = null;
     };
-  }, [file?.path, updateFileContent, showLineNumbers, markSaved]);
+  }, [path, extensions, configuration]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view && view.state.doc.toString() !== content) {
+      // External replacements must not retain undo entries from the previous document.
+      view.setState(EditorState.create({
+        doc: content,
+        extensions: [extensions, configuration.of(settings)],
+      }));
+    }
+  }, [content, extensions, configuration, settings]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: configuration.reconfigure(settings) });
+  }, [settings, extensions, configuration]);
 
   const handleInsert = useCallback(
     (value: string) => {
@@ -111,8 +136,6 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     },
     []
   );
-
-  const content = file?.content ?? '';
 
   if (!file) {
     return (
@@ -154,11 +177,9 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
       </div>
 
       <div className={clsx('editor-split', `mode-${editorMode}`)}>
-        {(editorMode === 'edit' || editorMode === 'split') && (
-          <div className="editor-panel editor-source-panel">
-            <div ref={editorContainerRef} className="cm-editor-container" />
-          </div>
-        )}
+        <div className="editor-panel editor-source-panel" hidden={editorMode === 'preview'}>
+          <div ref={editorContainerRef} className="cm-editor-container" />
+        </div>
 
         {(editorMode === 'preview' || editorMode === 'split') && (
           <div className="editor-panel editor-preview-panel">

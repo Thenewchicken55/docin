@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EditorView } from '@codemirror/view';
+import { undo, undoDepth } from '@codemirror/commands';
 import { MarkdownEditor } from './MarkdownEditor';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DocumentFile } from '../../types/workspace';
@@ -17,7 +19,22 @@ const mockFile: DocumentFile = {
 
 beforeEach(() => {
   useWorkspaceStore.getState().reset();
+  useWorkspaceStore.setState({ files: [mockFile], selectedPath: mockFile.path });
 });
+
+function getEditor(container: HTMLElement) {
+  const element = container.querySelector<HTMLDivElement>('.cm-editor');
+  const view = element && EditorView.findFromDOM(element);
+  if (!view) throw new Error('CodeMirror editor is not mounted.');
+  return view;
+}
+
+function StoreEditor() {
+  const file = useWorkspaceStore((state) =>
+    state.files.find((entry) => entry.path === state.selectedPath) ?? null
+  );
+  return <MarkdownEditor file={file} />;
+}
 
 describe('MarkdownEditor', () => {
   it('renders empty state when no file selected', () => {
@@ -68,5 +85,106 @@ describe('MarkdownEditor', () => {
 
     await user.click(screen.getByRole('button', { name: /split/i }));
     expect(useWorkspaceStore.getState().editorMode).toBe('split');
+  });
+
+  it('keeps the editor mounted when returning from preview', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    act(() => {
+      view.dispatch({ changes: { from: view.state.doc.length, insert: '\nBefore preview' } });
+    });
+
+    await user.click(screen.getByRole('button', { name: /preview/i }));
+    await user.click(screen.getByRole('button', { name: /edit/i }));
+
+    expect(getEditor(container)).toBe(view);
+    expect(view.state.doc.toString()).toContain('Before preview');
+    act(() => { undo(view); });
+    expect(view.state.doc.toString()).toBe(mockFile.content);
+  });
+
+  it('mounts the source editor even when the initial mode is preview', async () => {
+    useWorkspaceStore.getState().setEditorMode('preview');
+    const user = userEvent.setup();
+    const { container } = render(<MarkdownEditor file={mockFile} />);
+
+    await user.click(screen.getByRole('button', { name: /split/i }));
+
+    expect(getEditor(container).state.doc.toString()).toBe(mockFile.content);
+  });
+
+  it('replaces external content at the same path without echoing a user edit or retaining old undo', () => {
+    const { container, rerender } = render(<MarkdownEditor file={mockFile} />);
+    const view = getEditor(container);
+    act(() => {
+      view.dispatch({ changes: { from: view.state.doc.length, insert: '\nOld edits' } });
+      useWorkspaceStore.setState({ isDirty: false });
+    });
+    expect(undoDepth(view.state)).toBeGreaterThan(0);
+
+    rerender(<MarkdownEditor file={{ ...mockFile, content: '# Imported replacement' }} />);
+
+    expect(getEditor(container)).toBe(view);
+    expect(view.state.doc.toString()).toBe('# Imported replacement');
+    expect(undoDepth(view.state)).toBe(0);
+    expect(useWorkspaceStore.getState().isDirty).toBe(false);
+  });
+
+  it('applies live preferences without losing selection or undo history', () => {
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    const insertion = '\nKeep this undo';
+    const anchor = view.state.doc.length + insertion.length;
+    act(() => {
+      view.dispatch({
+        changes: { from: view.state.doc.length, insert: insertion },
+        selection: { anchor },
+      });
+    });
+    act(() => {
+      useWorkspaceStore.setState({
+        fontSize: 20,
+        wordWrap: false,
+        showLineNumbers: false,
+        theme: 'light',
+      });
+    });
+
+    expect(getEditor(container)).toBe(view);
+    expect(view.contentDOM).not.toHaveClass('cm-lineWrapping');
+    expect(container.querySelector('.cm-lineNumbers')).not.toBeInTheDocument();
+    expect(view.state.facet(EditorView.darkTheme)).toBe(false);
+    expect(view.state.selection.main.anchor).toBe(anchor);
+    expect(undoDepth(view.state)).toBeGreaterThan(0);
+    act(() => { undo(view); });
+    expect(view.state.doc.toString()).toBe(mockFile.content);
+
+    act(() => {
+      useWorkspaceStore.setState({ wordWrap: true, showLineNumbers: true, theme: 'dark' });
+    });
+    expect(view.contentDOM).toHaveClass('cm-lineWrapping');
+    expect(container.querySelector('.cm-lineNumbers')).toBeInTheDocument();
+    expect(view.state.facet(EditorView.darkTheme)).toBe(true);
+  });
+
+  it('handles an empty selection and routes edits to the newly selected file', () => {
+    const emptyFile = { path: 'docs/empty.md', name: 'empty.md', content: '' };
+    useWorkspaceStore.setState({ files: [mockFile, emptyFile], selectedPath: null });
+    const { container } = render(<StoreEditor />);
+    expect(container.querySelector('.cm-editor')).not.toBeInTheDocument();
+
+    act(() => { useWorkspaceStore.setState({ selectedPath: mockFile.path }); });
+    expect(getEditor(container).state.doc.toString()).toBe(mockFile.content);
+    act(() => { useWorkspaceStore.setState({ selectedPath: emptyFile.path }); });
+    const view = getEditor(container);
+    expect(view.state.doc.toString()).toBe('');
+    expect(view.contentDOM).toHaveClass('cm-lineWrapping');
+    act(() => { view.dispatch({ changes: { from: 0, insert: 'New file content' } }); });
+
+    expect(useWorkspaceStore.getState().files.find((file) => file.path === emptyFile.path)?.content)
+      .toBe('New file content');
+    expect(useWorkspaceStore.getState().files.find((file) => file.path === mockFile.path)?.content)
+      .toBe(mockFile.content);
   });
 });

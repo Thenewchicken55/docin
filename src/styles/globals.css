@@ -603,6 +603,10 @@ button {
   border-right: 1px solid var(--border);
 }
 
+.editor-source-panel[hidden] {
+  display: none;
+}
+
 .editor-source {
   display: flex;
   flex: 1;

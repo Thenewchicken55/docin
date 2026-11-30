@@ -41,6 +41,7 @@ src/components/
 src/hooks/
   useKeyboardShortcuts.ts   global ⌘ shortcuts
   useIsMobile.ts            matchMedia < 768px
+  useResolvedTheme.ts       explicit appearance or live system color-scheme preference
 
 src/lib/
   files/workspace.ts        starterFiles, getSelectedFile
@@ -56,7 +57,7 @@ src/lib/
 
 src/features/markdown/snippets.ts  table/code/callout/checklist/link/diagram snippets
 src/styles/globals.css     all application CSS (1550+ lines, CSS variables + themes)
-src/test-setup.ts          jest-dom, ResizeObserver/scrollIntoView/matchMedia/localStorage polyfills
+src/test-setup.ts          jest-dom, ResizeObserver/Range/scrollIntoView/matchMedia/localStorage polyfills
 
 e2e/app.spec.ts            Playwright smoke tests
 src-tauri/src/lib.rs       Tauri builder + create/rename/delete/read_file commands
@@ -88,6 +89,13 @@ Store state: `files`, `selectedPath`, `projectName`, `compositionPaths`, `editor
 
 - Editor modes are `edit | split | preview`, stored in the store and switched by the toolbar,
   the View menu, and ⌘1/⌘2/⌘3.
+- The source editor stays mounted but hidden in preview mode. A CodeMirror compartment
+  applies font size, wrapping, line numbers and resolved theme without resetting undo or
+  selection. Replacing the document externally updates its content and clears old undo
+  without marking the imported content dirty. File switches still recreate the view.
+- `useResolvedTheme` resolves explicit light/dark choices or subscribes to OS appearance
+  changes for auto mode. The app shell and editor share that resolution; OS changes do not
+  rewrite the stored preference.
 - ⌘S, `File → Save`, and the editor keymap call `markSaved()`.
 - Auto-save (on by default) is a 2-second debounce in `App.tsx` that also calls `markSaved()`.
 - Neither path writes a file. `markSaved()` only clears `isDirty`; what actually persists the

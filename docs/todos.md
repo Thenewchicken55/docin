@@ -13,9 +13,6 @@ let this file drift into fiction.
 
 ## P1 — obvious broken behavior
 
-- [ ] Make font size affect CodeMirror (K5).
-- [ ] Make the word-wrap toggle work (K6).
-- [ ] Apply a light CodeMirror theme in light mode (K7).
 - [ ] Route sidebar delete through the existing confirmation dialog (K11).
 - [ ] Read `files` reactively in `MenuBar` (K14).
 - [ ] Gate desktop shortcuts in mobile/read-only mode (K15).
@@ -44,7 +41,8 @@ This is the largest product gap and blocks the "documentation IDE" promise.
 - [ ] Replace toolbar placeholder inserts with pickers over real headings/figures (K9).
 - [ ] Support multiple references per line in the linter (K16).
 - [ ] Per-file dirty/save state (K12).
-- [ ] Keep one CodeMirror instance across file switches to preserve undo/scroll (K13).
+- [ ] Cache per-file editor state and scroll across file switches, invalidating it on file
+      mutations and project replacement (K13).
 - [ ] Outline panel: jump-to-heading and insert `[@sec:]` from a real heading
       (`SidebarTabs` already accepts `onInsertReference`, but `App.tsx` never passes it).
 - [ ] Composition: heading renumbering and reference rewriting, not just concatenation.

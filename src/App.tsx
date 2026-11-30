@@ -15,6 +15,7 @@ import { X } from 'lucide-react';
 import { useWorkspaceStore } from './store/workspaceStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useIsMobile } from './hooks/useIsMobile';
+import { useResolvedTheme } from './hooks/useResolvedTheme';
 import { lintReferences } from './lib/linting/referenceParser';
 
 function App() {
@@ -26,7 +27,7 @@ function App() {
   const deleteFile = useWorkspaceStore((s) => s.deleteFile);
   const setSelectedPath = useWorkspaceStore((s) => s.setSelectedPath);
   const toggleCompositionPath = useWorkspaceStore((s) => s.toggleCompositionPath);
-  const theme = useWorkspaceStore((s) => s.theme);
+  const resolvedTheme = useResolvedTheme();
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
@@ -35,11 +36,8 @@ function App() {
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    const resolved = theme === 'auto'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-      : theme;
-    document.documentElement.setAttribute('data-theme', resolved);
-  }, [theme]);
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+  }, [resolvedTheme]);
 
   const selectedFile = useMemo(
     () => files.find((f) => f.path === selectedPath) ?? files[0] ?? null,

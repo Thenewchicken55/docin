@@ -52,6 +52,39 @@ test.describe('project export', () => {
 });
 
 test.describe('project import', () => {
+  test('replaces the active editor at the same path without resurrecting old content on undo', async ({ page }) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\nContent from the old workspace.');
+    await openMenu(page, 'File');
+    await chooseMenuItem(page, /Import Project/);
+    await page.locator(zipInput).setInputFiles({
+      name: 'replacement.zip',
+      mimeType: 'application/zip',
+      buffer: projectZip({
+        'project.json': JSON.stringify({
+          schemaVersion: 1,
+          app: 'docin',
+          name: 'Replacement',
+          selectedPath: 'docs/intro.md',
+          files: [{ path: 'docs/intro.md' }],
+        }),
+        'docs/intro.md': '# Replacement\n\nImported at the same path.',
+      }),
+    });
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+
+    await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
+    await expect(page.locator('.cm-content')).not.toContainText('Content from the old workspace.');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\nEditing the replacement.');
+    await expect(page.locator('.preview-content')).toContainText('Imported at the same path.');
+    await expect(page.locator('.preview-content')).toContainText('Editing the replacement.');
+  });
+
   test('replaces the workspace from a zip', async ({ page }) => {
     await openMenu(page, 'File');
     await chooseMenuItem(page, /Import Project/);

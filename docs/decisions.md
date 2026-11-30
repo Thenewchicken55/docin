@@ -30,10 +30,11 @@ migration.
 numbers, folding, bracket matching, Markdown syntax and undo.
 **Decision:** CodeMirror 6, built from `@codemirror/*` packages, instantiated imperatively in
 `MarkdownEditor.tsx`.
-**Consequences:** proper editing behavior and extensions, but the React component owns an
-imperative object: the view is recreated on file/theme/option changes, and settings such as
-font size and word wrap must be threaded into `createExtensions` (two currently are not — K5,
-K6). Monaco was rejected as too heavy for a Tauri bundle.
+**Consequences:** the React component owns an imperative view. It stays mounted across mode
+changes, while a compartment applies font, wrapping, gutter and resolved-theme settings
+without discarding selection or undo. External content replacements reset the editor state
+and undo history without emitting a user edit. File switches still recreate the view (see
+K13). Monaco was rejected as too heavy for a Tauri bundle.
 
 ## D4 — react-markdown pipeline with sanitisation
 

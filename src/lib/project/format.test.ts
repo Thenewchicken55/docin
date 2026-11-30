@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_FILE_BYTES,
+  MAX_METADATA_BYTES,
+  MAX_PROJECT_FILES,
   ProjectImportError,
   normalizeProjectPath,
   parseProject,
@@ -93,6 +96,141 @@ describe('serializeProject / parseProject', () => {
     );
   });
 
+  it.each(['null', '[]', '"not an object"'])('rejects non-object metadata: %s', (text) => {
+    expect(() => parseProject([{ path: 'project.json', text }])).toThrow(/JSON object/);
+  });
+
+  it.each([
+    { overrides: { schemaVersion: 0 }, message: /Unsupported project schema version/ },
+    { overrides: { app: 'another-app' }, message: /does not belong to a Docin project/ },
+  ])('rejects incompatible metadata: $overrides', ({ overrides, message }) => {
+    expect(() => parseProject([
+      metadata(overrides),
+      { path: 'docs/a.md', text: 'a' },
+    ])).toThrow(message);
+  });
+
+  it('enforces the metadata limit in UTF-8 bytes rather than character count', () => {
+    const entry = metadata({ name: '\u00e9'.repeat(MAX_METADATA_BYTES / 2) });
+    expect(entry.text.length).toBeLessThan(MAX_METADATA_BYTES);
+    expect(() => parseProject([entry])).toThrow(/project.json is larger than 1 MB/);
+  });
+
+  it('accepts a document at the byte limit and skips an oversized selected document', () => {
+    const content = '\u00e9'.repeat(MAX_FILE_BYTES / 2);
+    const parsed = parseProject([
+      metadata({
+        files: [{ path: 'docs/too-big.md' }, { path: 'docs/limit.md' }],
+        selectedPath: 'docs/too-big.md',
+      }),
+      { path: 'docs/too-big.md', text: `${content}a` },
+      { path: 'docs/limit.md', text: content },
+    ]);
+
+    expect(parsed.files).toEqual([{ path: 'docs/limit.md', name: 'limit.md', content }]);
+    expect(parsed.selectedPath).toBe('docs/limit.md');
+    expect(parsed.warnings).toEqual(['docs/too-big.md is larger than 5 MB and was skipped.']);
+  });
+
+  it('caps imports at the file limit in metadata order and repairs a skipped selection', () => {
+    const documents = Array.from({ length: MAX_PROJECT_FILES + 1 }, (_, index) => ({
+      path: `docs/file-${index}.md`,
+      text: `Document ${index}`,
+    }));
+    const ordered = [...documents].reverse();
+    const parsed = parseProject([
+      metadata({
+        files: ordered.map(({ path }) => ({ path })),
+        selectedPath: ordered[MAX_PROJECT_FILES].path,
+      }),
+      ...documents,
+    ]);
+
+    expect(parsed.files.map(({ path }) => path)).toEqual(
+      ordered.slice(0, MAX_PROJECT_FILES).map(({ path }) => path)
+    );
+    expect(parsed.selectedPath).toBe(ordered[0].path);
+    expect(parsed.warnings).toEqual([`Only the first ${MAX_PROJECT_FILES} files were imported.`]);
+  });
+
+  it.each([[1, 10], [40, 32], [17.6, 18]])('normalises imported font size %s to %s without losing false settings', (fontSize, expected) => {
+    const parsed = parseProject([
+      metadata({
+        settings: {
+          theme: 'auto',
+          editorMode: 'preview',
+          fontSize,
+          showLineNumbers: false,
+          wordWrap: false,
+          autoSave: false,
+        },
+      }),
+      { path: 'docs/a.md', text: 'a' },
+    ]);
+
+    expect(parsed.settings).toEqual({
+      theme: 'auto',
+      editorMode: 'preview',
+      fontSize: expected,
+      showLineNumbers: false,
+      wordWrap: false,
+      autoSave: false,
+    });
+  });
+
+  it('ignores malformed settings rather than coercing them into valid preferences', () => {
+    const parsed = parseProject([
+      metadata({
+        settings: {
+          theme: 'blue',
+          editorMode: 'unknown',
+          fontSize: '18',
+          showLineNumbers: 'false',
+          wordWrap: 0,
+          autoSave: null,
+        },
+      }),
+      { path: 'docs/a.md', text: 'a' },
+    ]);
+
+    expect(parsed.settings).toEqual({});
+  });
+
+  it('falls back to discovered files when all metadata entries are invalid', () => {
+    const parsed = parseProject([
+      metadata({
+        files: [null, { path: 42 }, { path: '../escape.md' }],
+        selectedPath: 'docs\\z.md',
+      }),
+      { path: 'docs/z.md', text: 'Z' },
+      { path: 'docs/a.md', text: 'A' },
+    ]);
+
+    expect(parsed.files.map(({ path }) => path)).toEqual(['docs/a.md', 'docs/z.md']);
+    expect(parsed.selectedPath).toBe('docs/z.md');
+    expect(parsed.warnings).toEqual([
+      '3 entr(ies) in project.json pointed outside docs/ and were ignored.',
+    ]);
+  });
+
+  it('exports legacy file names safely and does not overwrite the first duplicate', () => {
+    const exported = serializeProject({
+      name: 'Docs',
+      files: [
+        { path: 'legacy/intro.md', name: 'intro.md', content: 'Keep this version' },
+        { path: 'docs/intro.md', name: 'intro.md', content: 'Duplicate content' },
+        { path: '../secret.md', name: '../secret.md', content: 'Not a project document' },
+      ],
+      selectedPath: null,
+      settings,
+    });
+
+    expect(exported.map(({ path }) => path)).toEqual(['project.json', 'docs/intro.md']);
+    expect(parseProject(exported).files).toEqual([
+      { path: 'docs/intro.md', name: 'intro.md', content: 'Keep this version' },
+    ]);
+  });
+
   it('skips traversal entries and warns about them', () => {
     const entries: ProjectFileEntry[] = [
       metadata({
@@ -108,15 +246,23 @@ describe('serializeProject / parseProject', () => {
     expect(parsed.warnings.join(' ')).toMatch(/outside docs\//);
   });
 
-  it('warns when a listed file is missing from the folder', () => {
+  it('warns about missing files while preserving metadata order and deduplicating entries', () => {
     const entries: ProjectFileEntry[] = [
-      metadata({ files: [{ path: 'docs/gone.md' }, { path: 'docs/here.md' }] }),
+      metadata({
+        files: [
+          { path: 'docs/gone.md' },
+          { path: 'docs/z.md' },
+          { path: 'docs/z.md' },
+          { path: 'docs/here.md' },
+        ],
+      }),
       { path: 'docs/here.md', text: '# here' },
+      { path: 'docs/z.md', text: '# last alphabetically' },
     ];
 
     const parsed = parseProject(entries);
-    expect(parsed.files.map((file) => file.path)).toEqual(['docs/here.md']);
-    expect(parsed.warnings.join(' ')).toMatch(/docs\/gone\.md/);
+    expect(parsed.files.map((file) => file.path)).toEqual(['docs/z.md', 'docs/here.md']);
+    expect(parsed.warnings).toEqual(['docs/gone.md is listed in project.json but missing from the folder.']);
   });
 
   it('rejects a project with no markdown files', () => {
@@ -143,5 +289,33 @@ describe('planFileMerge', () => {
     expect(renamed?.content).toBe('# Imported intro');
     expect(renamed?.name).toBe('intro-2.md');
     expect(result.files.find((file) => file.path === 'docs/intro.md')?.content).toBe('# Intro');
+  });
+
+  it('reserves generated names across multiple collisions without mutating either input', () => {
+    const existing = [
+      { path: 'docs/nested/guide.MD', name: 'nested/guide.MD', content: 'Original' },
+      { path: 'docs/nested/guide-2.MD', name: 'nested/guide-2.MD', content: 'Already taken' },
+    ];
+    const incoming = [
+      { path: 'docs/nested/guide.MD', name: 'nested/guide.MD', content: 'First import' },
+      { path: 'docs/nested/guide.MD', name: 'nested/guide.MD', content: 'Second import' },
+    ];
+    const existingBefore = existing.map((file) => ({ ...file }));
+    const incomingBefore = incoming.map((file) => ({ ...file }));
+
+    const result = planFileMerge(existing, incoming);
+
+    expect(result.files).toEqual([
+      ...existingBefore,
+      { path: 'docs/nested/guide-3.MD', name: 'nested/guide-3.MD', content: 'First import' },
+      { path: 'docs/nested/guide-4.MD', name: 'nested/guide-4.MD', content: 'Second import' },
+    ]);
+    expect(result.renamed).toEqual([
+      { from: 'docs/nested/guide.MD', to: 'docs/nested/guide-3.MD' },
+      { from: 'docs/nested/guide.MD', to: 'docs/nested/guide-4.MD' },
+    ]);
+    expect(result.added).toBe(2);
+    expect(existing).toEqual(existingBefore);
+    expect(incoming).toEqual(incomingBefore);
   });
 });

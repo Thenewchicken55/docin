@@ -28,7 +28,13 @@ describe('workspaceStore', () => {
     const firstPath = store.files[0].path;
     store.renameFile(firstPath, 'renamed.md');
     const state = useWorkspaceStore.getState();
-    expect(state.files.some((f) => f.name === 'renamed.md')).toBe(true);
+    expect(state.files[0]).toEqual({
+      ...store.files[0],
+      path: 'docs/renamed.md',
+      name: 'renamed.md',
+    });
+    expect(state.selectedPath).toBe('docs/renamed.md');
+    expect(state.files.slice(1)).toEqual(store.files.slice(1));
   });
 
   it('deletes a file', () => {
@@ -38,6 +44,26 @@ describe('workspaceStore', () => {
     store.deleteFile(firstPath);
     const state = useWorkspaceStore.getState();
     expect(state.files.length).toBe(initialLength - 1);
+    expect(state.files.some((file) => file.path === firstPath)).toBe(false);
+    expect(state.selectedPath).toBe(state.files[0].path);
+  });
+
+  it('preserves the active document when renaming or deleting another file', () => {
+    const store = useWorkspaceStore.getState();
+    const selected = store.files[0];
+    store.renameFile(store.files[1].path, 'another-name.md');
+    expect(useWorkspaceStore.getState().selectedPath).toBe(selected.path);
+    store.deleteFile('docs/another-name.md');
+    expect(useWorkspaceStore.getState().selectedPath).toBe(selected.path);
+    expect(useWorkspaceStore.getState().files).toEqual([selected]);
+  });
+
+  it('clears selection when the last document is deleted', () => {
+    const store = useWorkspaceStore.getState();
+    store.replaceWorkspace([store.files[0]], store.files[0].path);
+    store.deleteFile(store.files[0].path);
+    expect(useWorkspaceStore.getState().files).toEqual([]);
+    expect(useWorkspaceStore.getState().selectedPath).toBeNull();
   });
 
   it('updates file content', () => {
@@ -48,6 +74,8 @@ describe('workspaceStore', () => {
     const file = state.files.find((f) => f.path === firstPath);
     expect(file?.content).toBe('# Updated Content');
     expect(state.isDirty).toBe(true);
+    expect(state.files.slice(1)).toEqual(store.files.slice(1));
+    expect(state.selectedPath).toBe(store.selectedPath);
   });
 
   it('toggles editor mode', () => {
@@ -62,9 +90,12 @@ describe('workspaceStore', () => {
     const store = useWorkspaceStore.getState();
     store.updateFileContent(store.files[0].path, 'changed');
     expect(useWorkspaceStore.getState().isDirty).toBe(true);
+    expect(useWorkspaceStore.getState().lastSaved).toBeNull();
+    const beforeSave = Date.now();
     store.markSaved();
     expect(useWorkspaceStore.getState().isDirty).toBe(false);
-    expect(useWorkspaceStore.getState().lastSaved).toBeDefined();
+    expect(useWorkspaceStore.getState().lastSaved).toBeGreaterThanOrEqual(beforeSave);
+    expect(useWorkspaceStore.getState().lastSaved).toBeLessThanOrEqual(Date.now());
   });
 
   it('toggles line numbers', () => {
@@ -129,6 +160,33 @@ describe('workspaceStore', () => {
     expect(result.renamed).toHaveLength(1);
     expect(state.files.some((file) => file.path === result.renamed[0].to)).toBe(true);
     expect(state.files.find((file) => file.path === existing.path)?.content).toBe(existing.content);
+  });
+
+  it.each([null, 'docs/missing.md'])('repairs invalid import selection %s while retaining omitted preferences', (selection) => {
+    const store = useWorkspaceStore.getState();
+    const imported = [{ path: 'docs/new.md', name: 'new.md', content: '# Imported' }];
+    store.setProjectName('Keep this name');
+    store.setTheme('light');
+    store.updateFileContent(store.files[0].path, '# Unsaved old content');
+    store.replaceWorkspace(imported, selection, '   ');
+
+    expect(useWorkspaceStore.getState()).toMatchObject({
+      files: imported,
+      selectedPath: imported[0].path,
+      compositionPaths: [imported[0].path],
+      projectName: 'Keep this name',
+      theme: 'light',
+      isDirty: false,
+    });
+  });
+
+  it('clears stale selection and composition when replacing with an empty workspace', () => {
+    useWorkspaceStore.getState().replaceWorkspace([], 'docs/missing.md');
+    expect(useWorkspaceStore.getState()).toMatchObject({
+      files: [],
+      selectedPath: null,
+      compositionPaths: [],
+    });
   });
 
   it('resets to initial state', () => {

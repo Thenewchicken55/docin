@@ -14,6 +14,14 @@ if (typeof HTMLElement.prototype.scrollIntoView === 'undefined') {
   HTMLElement.prototype.scrollIntoView = function () {};
 }
 
+if (typeof Range.prototype.getBoundingClientRect === 'undefined') {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+}
+
+if (typeof Range.prototype.getClientRects === 'undefined') {
+  Range.prototype.getClientRects = () => Object.assign([], { item: () => null });
+}
+
 // Polyfill matchMedia for jsdom (needed by theme detection / responsive hooks)
 if (typeof window.matchMedia === 'undefined') {
   window.matchMedia = (query: string) => ({

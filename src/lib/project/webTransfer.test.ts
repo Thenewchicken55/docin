@@ -9,7 +9,7 @@ import {
   slugifyProjectName,
   writeProjectToFolder,
 } from './webTransfer';
-import { parseProject, type ProjectFileEntry } from './format';
+import { MAX_FILE_BYTES, MAX_METADATA_BYTES, parseProject, type ProjectFileEntry } from './format';
 
 const entries: ProjectFileEntry[] = [
   {
@@ -108,8 +108,49 @@ describe('zip transport', () => {
     );
   });
 
+  it('does not strip unrelated root folders into a single project', async () => {
+    const zip = zipSync({
+      'one/project.json': strToU8(entries[0].text),
+      'two/docs/intro.md': strToU8('# From another root'),
+    });
+    const read = await readProjectZip(new File([zip], 'unrelated.zip'));
+
+    expect(read.map(({ path }) => path)).toEqual(['one/project.json', 'two/docs/intro.md']);
+    expect(() => parseProject(read)).toThrow(/project.json is missing/);
+  });
+
+  it('filters oversized and unsupported archive entries before decoding', async () => {
+    const zip = zipSync({
+      ...Object.fromEntries(entries.map(({ path, text }) => [path, strToU8(text)])),
+      'docs/oversized.md': new Uint8Array(MAX_FILE_BYTES + MAX_METADATA_BYTES + 1),
+      'docs/image.png': strToU8('Not a document'),
+    });
+    const read = await readProjectZip(new File([zip], 'filtered.zip'));
+
+    expect(read).toEqual(entries);
+  });
+
+  it('omits unsupported and escaping paths when exporting a zip', async () => {
+    const zip = projectEntriesToZip([
+      ...entries,
+      { path: 'docs/../escape.md', text: 'Outside docs' },
+      { path: '/docs/absolute.md', text: 'Absolute' },
+      { path: 'docs/logo.png', text: 'Not Markdown' },
+    ]);
+
+    expect(await readProjectZip(new File([zip], 'safe.zip'))).toEqual(entries);
+  });
+
   it('downloads with a slugified file name', () => {
+    const append = vi.spyOn(document.body, 'appendChild');
+    vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.isConnected).toBe(true);
+    });
     downloadProjectZip('My Docs', entries);
+    const downloadedLink = append.mock.calls[0]?.[0];
+    expect(downloadedLink).toHaveAttribute('download', 'my-docs.zip');
+    expect(downloadedLink).toHaveAttribute('href', 'blob:project');
+    expect(downloadedLink).not.toBeInTheDocument();
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:project');
@@ -128,7 +169,11 @@ describe('folder transport', () => {
     installPicker(async () => picker.handle);
     expect(canWriteToFolder()).toBe(true);
 
-    await expect(writeProjectToFolder(entries)).resolves.toBe('written');
+    await expect(writeProjectToFolder([
+      ...entries,
+      { path: 'docs/../escape.md', text: 'Outside docs' },
+      { path: 'docs/logo.png', text: 'Not Markdown' },
+    ])).resolves.toBe('written');
 
     expect([...picker.files.keys()]).toEqual([
       'project.json',
@@ -153,6 +198,21 @@ describe('folder transport', () => {
     });
     await expect(writeProjectToFolder(entries)).rejects.toThrow('permission denied');
   });
+
+  it.each(['write', 'close'] as const)('surfaces a filesystem %s failure instead of reporting success', async (operation) => {
+    const failure = new DOMException('Disk is full', 'QuotaExceededError');
+    const writable = {
+      write: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    writable[operation].mockRejectedValue(failure);
+    installPicker(async () => ({
+      getFileHandle: async () => ({ createWritable: async () => writable }),
+    }));
+
+    await expect(writeProjectToFolder([entries[0]])).rejects.toBe(failure);
+    expect(writable.write).toHaveBeenCalledWith(entries[0].text);
+  });
 });
 
 describe('folder input', () => {
@@ -167,9 +227,23 @@ describe('folder input', () => {
       file('my-docs/project.json', '{"schemaVersion":1}'),
       file('my-docs/docs/a.md', '# A'),
       file('my-docs/node_modules/docs/b.md', 'ignored'),
+      file('my-docs/.git/notes.md', 'ignored'),
       file('my-docs/docs/logo.png', 'binary'),
     ]);
 
     expect(read.map((entry) => entry.path)).toEqual(['project.json', 'docs/a.md']);
+  });
+
+  it('skips oversized metadata and documents without reading their content', async () => {
+    const metadata = file('project/project.json', 'x'.repeat(MAX_METADATA_BYTES + 1));
+    const document = file('project/docs/oversized.md', 'x'.repeat(MAX_FILE_BYTES + 1));
+    const readMetadata = vi.spyOn(metadata, 'text');
+    const readDocument = vi.spyOn(document, 'text');
+
+    const read = await readProjectFolder([metadata, document, file('project/docs/ok.md', '# OK')]);
+
+    expect(read).toEqual([{ path: 'docs/ok.md', text: '# OK' }]);
+    expect(readMetadata).not.toHaveBeenCalled();
+    expect(readDocument).not.toHaveBeenCalled();
   });
 });
