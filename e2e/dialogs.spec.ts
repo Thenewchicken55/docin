@@ -31,6 +31,47 @@ test.describe('dialogs', () => {
     await expect(page.locator('.status-bar')).toContainText('e2e-notes.md');
   });
 
+  for (const entry of ['sidebar', 'menu']) {
+    test(`New File from the ${entry} reports conflicts and invalid paths without closing`, async ({ page }) => {
+      if (entry === 'sidebar') {
+        await page.getByRole('button', { name: 'New File', exact: true }).click();
+      } else {
+        await openMenu(page, 'File');
+        await chooseMenuItem(page, /New File/);
+      }
+      const input = page.getByRole('textbox', { name: /File name/ });
+      await input.fill('docs\\intro.md');
+      await page.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(page.getByRole('alert')).toContainText('already exists');
+      await expect(input).toBeFocused();
+      await expect(input).toHaveAttribute('aria-invalid', 'true');
+      await input.fill('../outside.md');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('alert')).toContainText('Enter a relative path');
+      await input.fill('corrected.md');
+      await expect(input).toHaveAttribute('aria-invalid', 'false');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.locator('.tree-name')).toHaveText([
+        'docs', 'intro.md', 'architecture.md', 'corrected.md',
+      ]);
+    });
+  }
+
+  test('Rename preserves the original file on conflict and accepts a corrected name', async ({ page }) => {
+    await page.getByRole('button', { name: 'Rename intro.md', exact: true }).click();
+    const input = page.getByRole('textbox', { name: /File name/ });
+    await input.fill('architecture.md');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('already exists');
+    await expect(input).toBeFocused();
+    await input.fill('renamed.md');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.tree-name')).toHaveText(['docs', 'renamed.md', 'architecture.md']);
+    await expect(page.locator('.cm-content')).toContainText('Welcome to Docin');
+  });
+
   test('Ctrl+N opens the same dialog and Escape closes it', async ({ page }) => {
     const editor = page.locator('.cm-content');
     await editor.click();
@@ -67,6 +108,23 @@ test.describe('dialogs', () => {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.tree-name')).toHaveCount(3);
+  });
+
+  test('sidebar deletion defaults to Cancel, then deletes only the requested file', async ({ page }) => {
+    const target = page.getByRole('button', { name: 'Delete architecture.md', exact: true });
+    await target.click();
+    await expect(page.getByRole('dialog')).toContainText('docs/architecture.md');
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(target).toBeFocused();
+    await expect(page.locator('.tree-name')).toHaveCount(3);
+    await target.click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.tree-file .tree-name')).toHaveText(['intro.md']);
+    await expect(page.locator('.status-bar')).toContainText('intro.md');
+    await expect(page.locator('.cm-content')).toBeFocused();
   });
 
   test('Export Project opens centered with a file summary', async ({ page }) => {

@@ -1206,6 +1206,33 @@ button {
   margin-bottom: 12px;
 }
 
+.dialog-label {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.dialog-description {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.file-name-error {
+  color: var(--error);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.file-name-error:not(:empty) {
+  margin: 0 0 12px;
+}
+
+[cmdk-dialog] > .file-name-error {
+  padding-inline: 16px;
+}
+
 .dialog-input {
   width: 100%;
   padding: 8px 12px;

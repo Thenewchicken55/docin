@@ -11,14 +11,16 @@ import {
   X,
 } from 'lucide-react';
 import type { DocumentFile } from '../../types/workspace';
+import type { WorkspaceState } from '../../store/workspaceStore';
+import { FileNameForm } from '../FileNameForm';
 import { OutlinePanel } from './OutlinePanel';
 
 type SidebarTabsProps = {
   files: DocumentFile[];
   selectedPath: string | null;
   onSelect: (path: string) => void;
-  onAddFile: (name: string) => void;
-  onRenameFile: (oldPath: string, newName: string) => void;
+  onAddFile: WorkspaceState['addFile'];
+  onRenameFile: WorkspaceState['renameFile'];
   onDeleteFile: (path: string) => void;
   onComposeClick: () => void;
   markdown: string;
@@ -88,8 +90,8 @@ type FileExplorerProps = {
   files: DocumentFile[];
   selectedPath: string | null;
   onSelect: (path: string) => void;
-  onAddFile: (name: string) => void;
-  onRenameFile: (oldPath: string, newName: string) => void;
+  onAddFile: WorkspaceState['addFile'];
+  onRenameFile: WorkspaceState['renameFile'];
   onDeleteFile: (path: string) => void;
 };
 
@@ -171,7 +173,7 @@ function FolderNodeComponent({
   node: FolderNode;
   selectedPath: string | null;
   onSelect: (path: string) => void;
-  onRenameFile: (oldPath: string, newName: string) => void;
+  onRenameFile: WorkspaceState['renameFile'];
   onDeleteFile: (path: string) => void;
   depth: number;
   focusedPath: string | null;
@@ -257,24 +259,16 @@ function FileItem({
   file: DocumentFile;
   selectedPath: string | null;
   onSelect: (path: string) => void;
-  onRenameFile: (oldPath: string, newName: string) => void;
+  onRenameFile: WorkspaceState['renameFile'];
   onDeleteFile: (path: string) => void;
   depth: number;
   focusedPath: string | null;
   onFocus: (path: string) => void;
 }) {
   const [showRenameDialog, setShowRenameDialog] = useState(false);
-  const [renameValue, setRenameValue] = useState(file.name);
 
   const isActive = file.path === selectedPath;
   const isFocused = file.path === focusedPath;
-
-  const handleRename = () => {
-    if (renameValue.trim() && renameValue.trim() !== file.name) {
-      onRenameFile(file.path, renameValue.trim());
-    }
-    setShowRenameDialog(false);
-  };
 
   return (
     <>
@@ -302,7 +296,6 @@ function FileItem({
             className="file-action-button"
             onClick={(e) => {
               e.stopPropagation();
-              setRenameValue(file.name);
               setShowRenameDialog(true);
             }}
             title="Rename"
@@ -329,23 +322,13 @@ function FileItem({
           <Dialog.Overlay className="dialog-backdrop" />
           <Dialog.Content className="dialog-content">
             <Dialog.Title>Rename File</Dialog.Title>
-            <input
-              type="text"
-              value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
+            <FileNameForm
+              initialName={file.name}
               placeholder="new-name.md"
-              className="dialog-input"
-              autoFocus
-              onKeyDown={(e) => e.key === 'Enter' && handleRename()}
+              submitLabel="Rename"
+              onSubmit={(name) => onRenameFile(file.path, name)}
+              onSuccess={() => setShowRenameDialog(false)}
             />
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button className="secondary-button">Cancel</button>
-              </Dialog.Close>
-              <button className="primary-button" onClick={handleRename}>
-                Rename
-              </button>
-            </div>
             <Dialog.Close asChild>
               <button className="dialog-close-x" aria-label="Close">
                 <X size={16} />
@@ -367,7 +350,6 @@ function FileExplorer({
   onDeleteFile,
 }: FileExplorerProps) {
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [newFileName, setNewFileName] = useState('');
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
 
@@ -428,14 +410,6 @@ function FileExplorer({
     return () => el?.removeEventListener('keydown', handler);
   }, [focusedPath, files, flatPaths, onSelect]);
 
-  const handleAddFile = () => {
-    if (newFileName.trim()) {
-      onAddFile(newFileName.trim());
-      setNewFileName('');
-      setShowAddDialog(false);
-    }
-  };
-
   return (
     <>
       <button className="add-file-button" onClick={() => setShowAddDialog(true)}>
@@ -483,23 +457,11 @@ function FileExplorer({
           <Dialog.Overlay className="dialog-backdrop" />
           <Dialog.Content className="dialog-content">
             <Dialog.Title>Create New File</Dialog.Title>
-            <input
-              type="text"
-              value={newFileName}
-              onChange={(e) => setNewFileName(e.target.value)}
-              placeholder="filename.md"
-              className="dialog-input"
-              autoFocus
-              onKeyDown={(e) => e.key === 'Enter' && handleAddFile()}
+            <FileNameForm
+              submitLabel="Create"
+              onSubmit={onAddFile}
+              onSuccess={() => setShowAddDialog(false)}
             />
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button className="secondary-button">Cancel</button>
-              </Dialog.Close>
-              <button className="primary-button" onClick={handleAddFile}>
-                Create
-              </button>
-            </div>
             <Dialog.Close asChild>
               <button className="dialog-close-x" aria-label="Close">
                 <X size={16} />

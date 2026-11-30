@@ -13,15 +13,12 @@ removed", so do not renumber. See the Documentation section of
 | K8 | Medium | Figures | Figure numbers come from a module-level counter, not from the document |
 | K9 | Medium | Toolbar | Reference/image insert buttons insert hard-coded placeholders |
 | K10 | Medium | Tauri | File commands accept arbitrary paths and are unreachable from the UI |
-| K11 | Low | Delete | Sidebar delete has no confirmation, unlike the menu and palette |
 | K12 | Low | State | `isDirty` is global, not per file |
 | K13 | Low | Editor | Switching files recreates CodeMirror and loses undo history/scroll |
-| K14 | Low | Menu | Delete-confirm filename is read with `getState()` during render |
 | K16 | Low | Lint | Only the first reference per line is checked |
 | K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
 | K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
 | K20 | Medium | Import | Folder import relies on `webkitdirectory`, so in a webview without it the dialog only offers a file picker |
-| K22 | High | State | File creation/rename allows duplicate paths; rename/delete leaves composition paths stale |
 | K24 | Medium | Performance | Editor and highlighting ship together in a large initial JavaScript chunk |
 | K25 | Medium | Web | The web manifest does not make the application available offline |
 | K26 | Medium | Distribution | Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized |
@@ -76,12 +73,6 @@ JS (capability `core:default`), but once wired into the UI they become a path-tr
 with symlinks. Before enabling them: pick a workspace root, validate that resolved paths stay
 inside it, and use `tauri-plugin-dialog`/`fs` scoping rather than hand-rolled `std::fs`.
 
-## K11 — Inconsistent delete confirmation
-
-`MenuBar → File → Delete File` and the palette both open a confirmation. `SidebarTabs`'
-trash button calls `onDeleteFile` immediately. Deletion is irreversible (no undo, see K1), so
-route the sidebar through the same confirmation.
-
 ## K12 — One dirty flag for all files
 
 `isDirty` flips on any edit and clears on any save, so editing `a.md`, switching to `b.md`,
@@ -94,15 +85,6 @@ The mount effect depends on the selected path and destroys/recreates the `Editor
 drops undo history, scroll position and selection. Cache per-file `EditorState` and scroll
 positions before switching, and restore them on selection. That cache must also handle
 rename/delete and project replacement; a fresh `EditorState` alone does not preserve undo.
-
-## K14 — Stale read in `MenuBar`
-
-```ts
-const selectedFile = selectedPath ? useWorkspaceStore.getState().files.find(...) : null;
-```
-
-This runs during render and does not subscribe to `files`, so the delete dialog can name a
-renamed/stale file. Use the hook form: `const files = useWorkspaceStore((s) => s.files)`.
 
 ## K16 — Lint sees one reference per line
 
@@ -132,17 +114,6 @@ commands. Never treat a single picked file as a project.
 `src-tauri/tauri.conf.json` sets `"security": { "csp": null }`. User Markdown is sanitised by
 `rehype-sanitize`, which limits the risk, but a restrictive CSP is still expected before
 distributing binaries. Note that the preview intentionally loads remote images/links.
-
-## K22 — File identities and composition selection can diverge
-
-`workspaceStore.ts` builds `docs/${name}` in `addFile` and `renameFile` without checking for
-an existing path. Two documents can then share the same identity, so editing/deleting by
-path affects both. These actions also do not normalize names using the project format's
-path rules. Rename/delete does not update `compositionPaths`, so a renamed selected file
-can silently disappear from composed output.
-
-**Next step:** enforce unique, normalized paths at the store boundary, report conflicts in
-the calling dialog, and update composition selection atomically with file mutations.
 
 ## K24 — Large initial bundle
 

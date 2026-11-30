@@ -47,6 +47,43 @@ test.describe('command palette', () => {
     ]);
   });
 
+  test('keeps a failed create open until its conflicting filename is corrected', async ({ page }) => {
+    await page.keyboard.press('Control+Shift+P');
+    await page.locator('[cmdk-input]').fill('new-file');
+    await page.keyboard.press('Enter');
+    const input = page.locator('[cmdk-input]');
+    await input.fill('./intro.md');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('already exists');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await input.fill('corrected-palette.md');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.tree-name')).toHaveText([
+      'docs', 'intro.md', 'architecture.md', 'corrected-palette.md',
+    ]);
+  });
+
+  test('uses the shared safe delete confirmation', async ({ page }) => {
+    await page.keyboard.press('Control+Shift+P');
+    await page.locator('[cmdk-input]').fill('delete-file');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toContainText('docs/intro.md');
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.tree-name')).toHaveCount(3);
+
+    await page.keyboard.press('Control+Shift+P');
+    await page.locator('[cmdk-input]').fill('delete-file');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.tree-file .tree-name')).toHaveText(['architecture.md']);
+    await expect(page.locator('.cm-content')).toBeFocused();
+  });
+
   test('switches editor mode from the palette', async ({ page }) => {
     await page.keyboard.press('Control+Shift+P');
     await page.locator('[cmdk-input]').fill('edit-mode');

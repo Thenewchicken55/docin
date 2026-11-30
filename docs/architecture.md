@@ -23,8 +23,9 @@ src/store/workspaceStore.ts Zustand store + localStorage persistence
 src/types/workspace.ts      DocumentFile (path, name, content)
 
 src/components/
-  MenuBar.tsx               File/Edit/View/Insert/Help + delete confirmation
-  CommandPalette.tsx        cmdk palette (⌘⇧P), file search, new/delete sub-views
+  MenuBar.tsx               File/Edit/View/Insert/Help actions
+  CommandPalette.tsx        cmdk palette (⌘⇧P), file search, new-file sub-view
+  FileNameForm.tsx          shared create/rename form and validation feedback
   StatusBar.tsx             file name, counts, theme cycle, save state, mode
   editor/MarkdownEditor.tsx CodeMirror 6 instance, toolbar, mode toggle, footer
   sidebar/
@@ -75,14 +76,25 @@ CodeMirror doc change
 ```
 
 `DocumentFile` is `{ path, name, content }`. Paths are logical (`docs/intro.md`); they are not
-validated against the filesystem and need not exist on disk. `addFile` always prefixes
-`docs/`; `renameFile` also moves the file to `docs/`.
+validated against the filesystem and need not exist on disk. Manual creation and rename
+use the project format's normalized, case-preserving path rules and reject duplicate paths.
+Names must end in `.md`, `.markdown` or `.txt`. Creation is relative to `docs/`; renaming
+is relative to the file's current folder unless an explicit `docs/` path is supplied.
+Both actions return `{ ok: true }` or `{ ok: false, error }`; callers keep their dialog open
+and display the error without changing the workspace. Project merges still suffix collisions.
 
 Store state: `files`, `selectedPath`, `projectName`, `compositionPaths`, `editorMode`, `theme`,
 `fontSize`, `showLineNumbers`, `wordWrap`, `autoSave`, `lastSaved`, `isDirty`.
 
 `selectedFile` is derived, never stored: `files.find(f => f.path === selectedPath) ?? files[0]`.
-`deleteFile` reselects the first remaining file when the active one is removed.
+`deleteFile` reselects the first remaining file when the active one is removed. Rename
+preserves composition membership/order, and deletion removes the corresponding selection.
+
+Sidebar, menu and palette deletion all request the shared confirmation in `App.tsx`, showing
+the full target path with Cancel focused initially. The request captures the file object
+and workspace revision, not the current selection: changing selection cannot redirect the
+delete, and modifying/removing that file or replacing the workspace dismisses an obsolete
+confirmation. Focus returns to the invoker, or the editor if that control was removed.
 
 ### Editing and saving
 

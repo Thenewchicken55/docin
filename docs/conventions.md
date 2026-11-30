@@ -19,8 +19,7 @@ then fix the doc.
   Never subscribe to the whole store (`useWorkspaceStore()`), and do not destructure the
   result of a selector without `useShallow`.
 - **`useWorkspaceStore.getState()` only inside event handlers** (for example the palette's
-  delete flow). Using it during render, as `MenuBar` does for the delete-confirm name, gives
-  stale values — avoid copying that pattern.
+  delete flow). Using it during render gives stale values; use a reactive selector instead.
 - **`useCallback` for handlers passed to children or used in effects**; plain functions for
   purely local handlers.
 - **`useMemo` for derived lists** (`selectedFile` in `App.tsx`).
@@ -33,6 +32,8 @@ then fix the doc.
 - **Dialogs** use Radix (`@radix-ui/react-dialog`) with `Dialog.Title`, an overlay with
   `className="dialog-backdrop"`, `className="dialog-content"`, action buttons
   `primary-button` / `secondary-button`, and a `dialog-close-x` labelled `aria-label="Close"`.
+  Create/rename dialogs share `FileNameForm`; display failed mutation results without
+  closing. File deletion goes through the shared confirmation in `App.tsx`.
   Do not use `window.confirm` / `window.prompt`.
 - **Boolean props** are named positively (`readOnly`, `checked`), not negated.
 

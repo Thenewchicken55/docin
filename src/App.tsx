@@ -7,6 +7,7 @@ import { LintPanel } from './components/linting/LintPanel';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
 import { PersistenceNotice } from './components/PersistenceNotice';
+import { FileNameForm } from './components/FileNameForm';
 import { CompositionModal } from './components/modal/CompositionModal';
 import { ProjectModal } from './components/modal/ProjectModal';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -16,9 +17,18 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useUnsupportedViewport } from './hooks/useUnsupportedViewport';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
 import { lintReferences } from './lib/linting/referenceParser';
+import type { DocumentFile } from './types/workspace';
+
+function restoreWorkspaceFocus(event: Event, trigger: HTMLElement | null) {
+  event.preventDefault();
+  if (document.querySelector('[role="dialog"]')) return;
+  if (trigger?.isConnected) trigger.focus();
+  else document.querySelector<HTMLElement>('.cm-content')?.focus();
+}
 
 function Workspace() {
   const files = useWorkspaceStore((s) => s.files);
+  const workspaceRevision = useWorkspaceStore((s) => s.workspaceRevision);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
   const compositionPaths = useWorkspaceStore((s) => s.compositionPaths);
   const addFile = useWorkspaceStore((s) => s.addFile);
@@ -31,6 +41,18 @@ function Workspace() {
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ file: DocumentFile; revision: number } | null>(null);
+  const deleteTriggerRef = useRef<HTMLElement | null>(null);
+  const deleteTarget = pendingDelete?.revision === workspaceRevision && files.includes(pendingDelete.file)
+    ? pendingDelete.file
+    : null;
+
+  const requestDeleteFile = useCallback((path: string) => {
+    const state = useWorkspaceStore.getState();
+    const file = state.files.find(f => f.path === path);
+    deleteTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPendingDelete(file ? { file, revision: state.workspaceRevision } : null);
+  }, []);
 
   const selectedFile = useMemo(
     () => files.find((f) => f.path === selectedPath) ?? files[0] ?? null,
@@ -49,8 +71,6 @@ function Workspace() {
   }, [selectedFile, selectedFile?.content]);
 
   const [newFileOpen, setNewFileOpen] = useState(false);
-  const [newFileName, setNewFileName] = useState('');
-  const newFileNameRef = useRef('');
   const newFileTriggerRef = useRef<HTMLElement | null>(null);
 
   const handleNewFile = useCallback(() => {
@@ -58,20 +78,8 @@ function Workspace() {
     newFileTriggerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    setNewFileName('');
-    newFileNameRef.current = '';
     setNewFileOpen(true);
   }, [newFileOpen]);
-
-  const handleCreateFile = useCallback(() => {
-    const name = newFileNameRef.current.trim();
-    if (name) {
-      addFile(name);
-      setNewFileName('');
-      newFileNameRef.current = '';
-      setNewFileOpen(false);
-    }
-  }, [addFile]);
 
   const handleSave = useCallback(() => {
     useWorkspaceStore.getState().markSaved();
@@ -106,6 +114,7 @@ function Workspace() {
           onOpenCommandPalette={() => setIsPaletteOpen(true)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
+          onDeleteFile={requestDeleteFile}
         />
         <PersistenceNotice />
         <div className="app-main">
@@ -117,9 +126,9 @@ function Workspace() {
                     files={files}
                     selectedPath={selectedPath}
                     onSelect={setSelectedPath}
-                    onAddFile={(name) => addFile(name)}
+                    onAddFile={addFile}
                     onRenameFile={renameFile}
-                    onDeleteFile={deleteFile}
+                    onDeleteFile={requestDeleteFile}
                     onComposeClick={() => setIsComposeOpen(true)}
                     markdown={selectedFile?.content ?? ''}
                   />
@@ -149,6 +158,7 @@ function Workspace() {
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
+          onDeleteFile={requestDeleteFile}
         />
         <CompositionModal
           isOpen={isComposeOpen}
@@ -169,30 +179,46 @@ function Workspace() {
             <Dialog.Overlay className="dialog-backdrop" />
             <Dialog.Content
               className="dialog-content"
-              onCloseAutoFocus={(event) => {
-                event.preventDefault();
-                if (document.querySelector('[role="dialog"]')) return;
-                const trigger = newFileTriggerRef.current;
-                if (trigger?.isConnected) trigger.focus();
-                else document.querySelector<HTMLElement>('.cm-content')?.focus();
-              }}
+              onCloseAutoFocus={(event) => restoreWorkspaceFocus(event, newFileTriggerRef.current)}
             >
               <Dialog.Title>New File</Dialog.Title>
-              <input
-                type="text"
-                value={newFileName}
-                onChange={(e) => { setNewFileName(e.target.value); newFileNameRef.current = e.target.value; }}
-                placeholder="filename.md"
-                className="dialog-input"
-                autoFocus
-                onKeyDown={(e) => e.key === 'Enter' && handleCreateFile()}
+              <FileNameForm
+                submitLabel="Create"
+                onSubmit={addFile}
+                onSuccess={() => setNewFileOpen(false)}
               />
+              <Dialog.Close asChild>
+                <button className="dialog-close-x" aria-label="Close">
+                  <X size={16} />
+                </button>
+              </Dialog.Close>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <Dialog.Root open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-backdrop" />
+            <Dialog.Content
+              className="dialog-content"
+              onCloseAutoFocus={(event) => restoreWorkspaceFocus(event, deleteTriggerRef.current)}
+            >
+              <Dialog.Title>Delete File</Dialog.Title>
+              <Dialog.Description className="dialog-description">
+                Are you sure you want to delete <strong>{deleteTarget?.path}</strong>? This cannot be undone.
+              </Dialog.Description>
               <div className="dialog-actions">
                 <Dialog.Close asChild>
-                  <button className="secondary-button">Cancel</button>
+                  <button className="secondary-button" autoFocus>Cancel</button>
                 </Dialog.Close>
-                <button className="primary-button" onClick={handleCreateFile}>
-                  Create
+                <button
+                  className="primary-button"
+                  style={{ background: 'var(--error)', borderColor: 'var(--error)' }}
+                  onClick={() => {
+                    if (deleteTarget) deleteFile(deleteTarget.path);
+                    setPendingDelete(null);
+                  }}
+                >
+                  Delete
                 </button>
               </div>
               <Dialog.Close asChild>

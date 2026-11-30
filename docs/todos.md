@@ -13,8 +13,6 @@ let this file drift into fiction.
 
 ## P1 — obvious broken behavior
 
-- [ ] Route sidebar delete through the existing confirmation dialog (K11).
-- [ ] Read `files` reactively in `MenuBar` (K14).
 - [ ] Make folder import work where `webkitdirectory` is unsupported, or explain why it is
       unavailable instead of showing a file picker (K20).
 - [ ] Project export/import in the desktop app: `tauri-plugin-dialog` folder picker plus

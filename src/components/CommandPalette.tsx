@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import { Command } from 'cmdk';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
@@ -8,9 +8,10 @@ type CommandPaletteProps = {
   onToggleSidebar?: () => void;
   onImportProject?: () => void;
   onExportProject?: () => void;
+  onDeleteFile?: (path: string) => void;
 };
 
-type SubView = null | { type: 'new-file' } | { type: 'delete-confirm'; path: string; name: string };
+type SubView = null | { type: 'new-file' };
 
 export function CommandPalette({
   open,
@@ -18,13 +19,16 @@ export function CommandPalette({
   onToggleSidebar,
   onImportProject,
   onExportProject,
+  onDeleteFile,
 }: CommandPaletteProps) {
   const [subView, setSubView] = useState<SubView>(null);
   const [newFileName, setNewFileName] = useState('');
   const newFileNameRef = useRef('');
+  const newFileInputRef = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState('');
+  const fileErrorId = useId();
   const files = useWorkspaceStore((s) => s.files);
   const addFile = useWorkspaceStore((s) => s.addFile);
-  const deleteFile = useWorkspaceStore((s) => s.deleteFile);
   const setSelectedPath = useWorkspaceStore((s) => s.setSelectedPath);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
@@ -38,6 +42,7 @@ export function CommandPalette({
     setSubView(null);
     setNewFileName('');
     newFileNameRef.current = '';
+    setFileError('');
     onOpenChange(false);
   }, [onOpenChange]);
 
@@ -64,18 +69,13 @@ export function CommandPalette({
   };
 
   const handleCreateFile = () => {
-    const name = newFileNameRef.current.trim();
-    if (name) {
-      addFile(name);
-      closePalette();
+    const result = addFile(newFileNameRef.current);
+    if (!result.ok) {
+      setFileError(result.error);
+      newFileInputRef.current?.focus();
+      return;
     }
-  };
-
-  const handleDeleteConfirm = () => {
-    if (subView?.type === 'delete-confirm') {
-      deleteFile(subView.path);
-      closePalette();
-    }
+    closePalette();
   };
 
   // Sub-view: New File input
@@ -87,44 +87,20 @@ export function CommandPalette({
         label="Create New File"
       >
         <Command.Input
+          ref={newFileInputRef}
+          aria-label="File name (.md, .markdown or .txt)"
+          aria-invalid={Boolean(fileError)}
+          aria-describedby={fileError ? fileErrorId : undefined}
           placeholder="Enter file name (e.g. notes.md)..."
           value={newFileName}
-          onValueChange={(v) => { setNewFileName(v); newFileNameRef.current = v; }}
-          onKeyDown={(e) => { if (e.key === 'Enter') handleCreateFile(); }}
+          onValueChange={(v) => { setNewFileName(v); newFileNameRef.current = v; setFileError(''); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleCreateFile(); }}
         />
+        <p id={fileErrorId} className="file-name-error" role="alert">{fileError}</p>
         <Command.List>
           <Command.Empty>
             Press Enter to create &quot;{newFileName || '...'}&quot;
           </Command.Empty>
-        </Command.List>
-      </Command.Dialog>
-    );
-  }
-
-  // Sub-view: Delete confirmation
-  if (subView?.type === 'delete-confirm') {
-    return (
-      <Command.Dialog
-        open={true}
-        onOpenChange={(v) => { if (!v) closePalette(); }}
-        label="Delete File"
-      >
-        <Command.Input value={`Delete "${subView.name}"?`} onValueChange={() => {}} readOnly />
-        <Command.List>
-          <Command.Item
-            value="confirm-delete"
-            onSelect={handleDeleteConfirm}
-          >
-            <span className="cmd-icon">🗑️</span>
-            Confirm — delete &quot;{subView.name}&quot;
-          </Command.Item>
-          <Command.Item
-            value="cancel-delete"
-            onSelect={closePalette}
-          >
-            <span className="cmd-icon">↩️</span>
-            Cancel
-          </Command.Item>
         </Command.List>
       </Command.Dialog>
     );
@@ -254,12 +230,11 @@ export function CommandPalette({
         <Command.Group heading="File Operations">
           <Command.Item
             value="delete-file"
+            disabled={!onDeleteFile || !files.length}
             onSelect={() => {
               const path = useWorkspaceStore.getState().selectedPath;
-              if (path) {
-                const file = useWorkspaceStore.getState().files.find(f => f.path === path);
-                if (file) setSubView({ type: 'delete-confirm', path, name: file.name });
-              }
+              closePalette();
+              if (path) onDeleteFile?.(path);
             }}
           >
             <span className="cmd-icon">🗑️</span>

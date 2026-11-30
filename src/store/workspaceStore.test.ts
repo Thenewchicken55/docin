@@ -23,6 +23,86 @@ describe('workspaceStore', () => {
     expect(state.selectedPath).toBe('docs/test.md');
   });
 
+  it.each(['intro.md', './intro.md', 'docs/intro.md', ' docs\\intro.md '])(
+    'rejects a conflicting create path %j without changing the workspace',
+    (name) => {
+      const before = useWorkspaceStore.getState();
+      expect(before.addFile(name)).toEqual({
+        ok: false,
+        error: expect.stringContaining('already exists'),
+      });
+      expect(useWorkspaceStore.getState()).toBe(before);
+    }
+  );
+
+  it.each(['', ' ', '../outside.md', 'nested/../outside.md', '/absolute.md', 'C:\\absolute.md', '\\\\server\\share.md', 'empty//name.md', 'unsupported.json'])(
+    'rejects invalid create and rename paths %j without changing the workspace',
+    (name) => {
+      const before = useWorkspaceStore.getState();
+      expect(before.addFile(name).ok).toBe(false);
+      expect(before.renameFile(before.files[0].path, name).ok).toBe(false);
+      expect(useWorkspaceStore.getState()).toBe(before);
+    }
+  );
+
+  it('normalizes a nested create path and derives the filename from its basename', () => {
+    expect(useWorkspaceStore.getState().addFile(' ./docs\\guides\\NOTES.MD ')).toEqual({ ok: true });
+    const state = useWorkspaceStore.getState();
+    expect(state.selectedPath).toBe('docs/guides/NOTES.MD');
+    expect(state.files[state.files.length - 1]).toEqual({
+      path: 'docs/guides/NOTES.MD',
+      name: 'NOTES.MD',
+      content: '',
+    });
+  });
+
+  it('rejects a conflicting rename and a missing source without changing the workspace', () => {
+    const before = useWorkspaceStore.getState();
+    expect(before.renameFile(before.files[0].path, 'docs\\architecture.md')).toEqual({
+      ok: false,
+      error: expect.stringContaining('already exists'),
+    });
+    expect(before.renameFile('docs/missing.md', 'new.md')).toEqual({
+      ok: false,
+      error: expect.stringContaining('no longer exists'),
+    });
+    expect(useWorkspaceStore.getState()).toBe(before);
+  });
+
+  it('treats a normalized rename to the same path as a no-op', () => {
+    const before = useWorkspaceStore.getState();
+    expect(before.renameFile('docs/intro.md', ' ./docs\\intro.md ')).toEqual({ ok: true });
+    expect(useWorkspaceStore.getState()).toBe(before);
+  });
+
+  it('preserves the folder, content and composition order when renaming a nested file', () => {
+    const files = [
+      { path: 'docs/nested/intro.md', name: 'intro.md', content: '# Keep this content' },
+      { path: 'docs/other.md', name: 'other.md', content: '# Other' },
+    ];
+    useWorkspaceStore.getState().replaceWorkspace(files, files[0].path);
+    useWorkspaceStore.getState().setCompositionPaths([files[1].path, files[0].path]);
+
+    expect(useWorkspaceStore.getState().renameFile(files[0].path, ' renamed.markdown ')).toEqual({ ok: true });
+    const state = useWorkspaceStore.getState();
+    expect(state.files).toEqual([
+      { ...files[0], path: 'docs/nested/renamed.markdown', name: 'renamed.markdown' },
+      files[1],
+    ]);
+    expect(state.selectedPath).toBe('docs/nested/renamed.markdown');
+    expect(state.compositionPaths).toEqual(['docs/other.md', 'docs/nested/renamed.markdown']);
+
+    state.deleteFile('docs/nested/renamed.markdown');
+    expect(useWorkspaceStore.getState().compositionPaths).toEqual(['docs/other.md']);
+  });
+
+  it('does not select an excluded file for composition when it is renamed', () => {
+    const before = useWorkspaceStore.getState();
+    before.setCompositionPaths([before.files[0].path]);
+    before.renameFile(before.files[1].path, 'excluded.txt');
+    expect(useWorkspaceStore.getState().compositionPaths).toEqual([before.files[0].path]);
+  });
+
   it('renames a file', () => {
     const store = useWorkspaceStore.getState();
     const firstPath = store.files[0].path;
@@ -64,6 +144,7 @@ describe('workspaceStore', () => {
     store.deleteFile(store.files[0].path);
     expect(useWorkspaceStore.getState().files).toEqual([]);
     expect(useWorkspaceStore.getState().selectedPath).toBeNull();
+    expect(useWorkspaceStore.getState().compositionPaths).toEqual([]);
   });
 
   it('updates file content', () => {

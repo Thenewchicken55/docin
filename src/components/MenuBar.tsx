@@ -1,6 +1,4 @@
 import { useState, useRef, useEffect } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
 type MenuBarProps = {
@@ -10,6 +8,7 @@ type MenuBarProps = {
   onToggleSidebar?: () => void;
   onImportProject?: () => void;
   onExportProject?: () => void;
+  onDeleteFile?: (path: string) => void;
   readOnly?: boolean;
 };
 
@@ -20,10 +19,10 @@ export function MenuBar({
   onToggleSidebar,
   onImportProject,
   onExportProject,
+  onDeleteFile,
   readOnly,
 }: MenuBarProps) {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const menuBarRef = useRef<HTMLDivElement>(null);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
@@ -34,7 +33,6 @@ export function MenuBar({
   const toggleAutoSave = useWorkspaceStore((s) => s.toggleAutoSave);
   const autoSave = useWorkspaceStore((s) => s.autoSave);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
-  const deleteFile = useWorkspaceStore((s) => s.deleteFile);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -67,7 +65,7 @@ export function MenuBar({
         { label: 'Import Project...', action: () => { onImportProject?.(); close(); } },
         { label: 'Export Project...', action: () => { onExportProject?.(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Delete File', action: () => { close(); setDeleteConfirm(true); } },
+        { label: 'Delete File', disabled: !selectedPath || !onDeleteFile, action: () => { close(); if (selectedPath) onDeleteFile?.(selectedPath); } },
       ],
     },
     edit: {
@@ -124,8 +122,6 @@ export function MenuBar({
       }
     : allMenus;
 
-  const selectedFile = selectedPath ? useWorkspaceStore.getState().files.find(f => f.path === selectedPath) : null;
-
   return (
     <>
     <div className="menu-bar" ref={menuBarRef} role="menubar">
@@ -171,38 +167,6 @@ export function MenuBar({
         </div>
       ))}
     </div>
-
-    <Dialog.Root open={deleteConfirm} onOpenChange={setDeleteConfirm}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-backdrop" />
-        <Dialog.Content className="dialog-content">
-          <Dialog.Title>Delete File</Dialog.Title>
-          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Are you sure you want to delete <strong>{selectedFile?.name ?? 'this file'}</strong>? This cannot be undone.
-          </p>
-          <div className="dialog-actions">
-            <Dialog.Close asChild>
-              <button className="secondary-button">Cancel</button>
-            </Dialog.Close>
-            <button
-              className="primary-button"
-              style={{ background: 'var(--error)', borderColor: 'var(--error)' }}
-              onClick={() => {
-                if (selectedPath) deleteFile(selectedPath);
-                setDeleteConfirm(false);
-              }}
-            >
-              Delete
-            </button>
-          </div>
-          <Dialog.Close asChild>
-            <button className="dialog-close-x" aria-label="Close">
-              <X size={16} />
-            </button>
-          </Dialog.Close>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
     </>
   );
 }
