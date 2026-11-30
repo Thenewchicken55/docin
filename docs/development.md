@@ -103,21 +103,31 @@ Outputs (per platform) under `src-tauri/target/release/bundle/`:
 - Linux: `deb/*.deb`, `appimage/*.AppImage`
 
 Tauri config lives in `src-tauri/tauri.conf.json` (window 1400×900, min 1024×768, identifier
-`com.docin.app`, `security.csp: null`). Capabilities are in
-`src-tauri/capabilities/default.json` and grant only `core:default`.
+`com.docin.app`, separate production/development CSP). Capabilities are in
+`src-tauri/capabilities/default.json`: main-window scoped workspace commands and native close
+guard support, not generic filesystem access.
 
-Rust commands are registered in `src-tauri/src/lib.rs`; the frontend wrapper is
-`src/lib/files/tauri.ts`. Adding a command means adding it to `generate_handler!` as well.
+Rust commands are registered in `src-tauri/src/lib.rs`; scoped storage lives in
+`src-tauri/src/workspace.rs`, and the frontend service is `src/lib/files/desktopWorkspace.ts`.
+Register new commands with `generate_handler!`, the build manifest and main-window capability.
 `src-tauri/Cargo.lock` is committed for reproducible dependencies. With `--target`, Tauri
 inserts the target triple before `release/`. The Rust `tauri` crate and JS API use matching
 2.13 minor ranges; refresh both when upgrading. The crate's historical `rust-version`
 field is not a guarantee that every newly resolved transitive dependency supports that
-old compiler; use current stable.
+old compiler; use current stable (minimum 1.90). `src-tauri/rustfmt.toml` preserves the
+repository's two-space Rust indentation.
+
+Run native checks with `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` and
+`cargo test --manifest-path src-tauri/Cargo.toml --locked`. CI also audits Cargo.lock.
+Vite scripts explicitly select `vite.config.ts` so ignored legacy `vite.config.js` output
+cannot silently bypass the offline plugin or current server settings.
 
 ## Resetting local state
 
-Documents and preferences are stored in `localStorage["docin-workspace"]`, not on disk.
-To get starter files back:
+Browser documents, desktop recovery copies and preferences use
+`localStorage["docin-workspace"]`. Desktop Save writes the selected native workspace folder.
+Export unsaved recovery documents before resetting storage; the following resets only the
+local copy, not a previously saved native folder:
 
 ```js
 // DevTools console
@@ -129,8 +139,9 @@ location.reload();
 
 `docin-workspace.recovery` is the backup copy read when the primary payload cannot be parsed;
 `docin-workspace.corrupt` holds an unreadable payload that Docin parked instead of deleting.
-If the app shows the storage banner, saving has stopped (see D11 in
-[decisions.md](./decisions.md)) — export the project before clearing storage.
+If the app shows a browser-storage error, recovery persistence has failed (see D11 in
+[decisions.md](./decisions.md)); native folder IO errors are reported separately. Export the
+project before clearing storage.
 
 The same keys are used by the web app and the Tauri webview, but they are separate origins in
 some setups, so the two can hold different document sets.

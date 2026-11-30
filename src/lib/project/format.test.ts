@@ -307,8 +307,8 @@ describe('planFileMerge', () => {
 
     expect(result.files).toEqual([
       ...existingBefore,
-      { path: 'docs/nested/guide-3.MD', name: 'nested/guide-3.MD', content: 'First import' },
-      { path: 'docs/nested/guide-4.MD', name: 'nested/guide-4.MD', content: 'Second import' },
+      { path: 'docs/nested/guide-3.MD', name: 'guide-3.MD', content: 'First import' },
+      { path: 'docs/nested/guide-4.MD', name: 'guide-4.MD', content: 'Second import' },
     ]);
     expect(result.renamed).toEqual([
       { from: 'docs/nested/guide.MD', to: 'docs/nested/guide-3.MD' },

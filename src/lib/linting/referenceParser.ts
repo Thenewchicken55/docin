@@ -1,4 +1,5 @@
 import { parseHeadings } from '../markdown/headingParser';
+import { extractFigureCaptions, stripFencedCodeBlocks } from '../images/imageSupport';
 
 export interface Reference {
   type: 'heading' | 'figure';
@@ -19,26 +20,17 @@ export function extractReferences(markdown: string): Reference[] {
   const lines = markdown.split('\n');
 
   lines.forEach((line, index) => {
-    // Match heading references [@sec:slug]
-    const headingRefMatch = line.match(/\[@sec:([^\]]+)\]/);
-    if (headingRefMatch) {
+    const referencePattern = /\[@sec:([^\]]+)\]|\[@fig:(\d+)\]/g;
+    let match = referencePattern.exec(line);
+    while (match) {
+      const isHeading = match[1] !== undefined;
       references.push({
-        type: 'heading',
-        slug: headingRefMatch[1],
+        type: isHeading ? 'heading' : 'figure',
+        slug: isHeading ? match[1] : match[2],
         line: index + 1,
-        text: headingRefMatch[0],
+        text: match[0],
       });
-    }
-
-    // Match figure references [@fig:number]
-    const figRefMatch = line.match(/\[@fig:(\d+)\]/);
-    if (figRefMatch) {
-      references.push({
-        type: 'figure',
-        slug: figRefMatch[1],
-        line: index + 1,
-        text: figRefMatch[0],
-      });
+      match = referencePattern.exec(line);
     }
   });
 
@@ -46,19 +38,10 @@ export function extractReferences(markdown: string): Reference[] {
 }
 
 export function extractDefinedTargets(markdown: string): { headings: Set<string>; figures: Set<number> } {
-  const headings = parseHeadings(markdown);
+  const content = stripFencedCodeBlocks(markdown);
+  const headings = parseHeadings(content);
   const headingSlugs = new Set(headings.map(h => h.slug));
-  
-  const figures = new Set<number>();
-  const lines = markdown.split('\n');
-  
-  lines.forEach(line => {
-    // Match figure definitions (images with captions)
-    const figMatch = line.match(/\*Figure (\d+):/);
-    if (figMatch) {
-      figures.add(parseInt(figMatch[1], 10));
-    }
-  });
+  const figures = new Set(extractFigureCaptions(content).map(caption => caption.figureNumber));
 
   return { headings: headingSlugs, figures };
 }

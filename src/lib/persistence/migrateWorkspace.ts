@@ -1,10 +1,10 @@
 import type { DocumentFile } from '../../types/workspace';
 
 /**
- * Bump when the persisted shape changes. Version 2 is the first explicit one:
- * unversioned payloads (version 0) are normalized on read.
+ * Version 3 preserves per-file dirty/save status for browser and native recovery.
+ * Older payloads are normalized on read.
  */
-export const WORKSPACE_SCHEMA_VERSION = 2;
+export const WORKSPACE_SCHEMA_VERSION = 3;
 
 export const MIN_FONT_SIZE = 10;
 export const MAX_FONT_SIZE = 32;
@@ -25,6 +25,9 @@ export type PersistedWorkspace = {
   autoSave: boolean;
   lastSaved: number | null;
   isDirty: boolean;
+  dirtyPaths: string[];
+  pendingDeletions: string[];
+  savedAtByPath: Record<string, number>;
 };
 
 const THEMES: readonly Theme[] = ['dark', 'light', 'auto'];
@@ -111,8 +114,25 @@ export function normalizeWorkspace(value: unknown): Partial<PersistedWorkspace> 
     result.lastSaved = value.lastSaved;
   }
 
-  // A freshly loaded workspace has nothing pending: whatever is in storage *is* the saved state.
-  result.isDirty = false;
+  result.dirtyPaths = files && Array.isArray(value.dirtyPaths)
+    ? [...new Set(value.dirtyPaths.filter(
+        (path): path is string => typeof path === 'string' && files.some(file => file.path === path)
+      ))]
+    : [];
+  result.pendingDeletions = Array.isArray(value.pendingDeletions)
+    ? [...new Set(value.pendingDeletions.filter(
+        (path): path is string => typeof path === 'string' && path.startsWith('docs/') && !files?.some(file => file.path === path)
+      ))]
+    : [];
+  result.savedAtByPath = {};
+  if (isRecord(value.savedAtByPath)) {
+    for (const [path, time] of Object.entries(value.savedAtByPath)) {
+      if (files?.some(file => file.path === path) && typeof time === 'number' && Number.isFinite(time)) {
+        result.savedAtByPath[path] = time;
+      }
+    }
+  }
+  result.isDirty = result.dirtyPaths.length > 0 || result.pendingDeletions.length > 0;
 
   return result;
 }

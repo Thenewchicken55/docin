@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useId } from 'react';
+import { useState, useCallback, useRef, useId } from 'react';
 import { Command } from 'cmdk';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
@@ -45,23 +45,6 @@ export function CommandPalette({
     setFileError('');
     onOpenChange(false);
   }, [onOpenChange]);
-
-  const toggle = useCallback(() => {
-    if (open) closePalette();
-    else onOpenChange(true);
-  }, [open, closePalette, onOpenChange]);
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      // Shift makes `key` uppercase in real browsers, so compare case-insensitively.
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        toggle();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [toggle]);
 
   const runCommand = (fn: () => void) => {
     fn();

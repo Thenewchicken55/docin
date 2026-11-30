@@ -132,7 +132,10 @@ export function serializeProject(input: {
   ];
 }
 
-export function parseProject(entries: ProjectFileEntry[]): ProjectImport {
+export function parseProject(
+  entries: ProjectFileEntry[],
+  options: { includeUnlisted?: boolean; allowEmpty?: boolean } = {}
+): ProjectImport {
   const warnings: string[] = [];
   const documents = new Map<string, string>();
   let metadataText: string | undefined;
@@ -203,6 +206,9 @@ export function parseProject(entries: ProjectFileEntry[]): ProjectImport {
     listed.length > 0
       ? listed
       : [...documents.keys()].sort((a, b) => a.localeCompare(b));
+  if (options.includeUnlisted) {
+    orderedPaths.push(...[...documents.keys()].filter(path => !orderedPaths.includes(path)));
+  }
 
   const files: DocumentFile[] = [];
   const accepted = new Set<string>();
@@ -222,17 +228,17 @@ export function parseProject(entries: ProjectFileEntry[]): ProjectImport {
       break;
     }
     accepted.add(path);
-    files.push({ path, name: path.slice(PROJECT_FILES_PREFIX.length), content: text });
+    files.push({ path, name: path.slice(path.lastIndexOf('/') + 1), content: text });
   }
 
-  if (files.length === 0) {
+  if (files.length === 0 && !options.allowEmpty) {
     throw new ProjectImportError('The project contains no Markdown files under docs/.');
   }
 
   const requestedSelection =
     typeof raw.selectedPath === 'string' ? normalizeProjectPath(raw.selectedPath) : null;
   const selectedPath =
-    requestedSelection && accepted.has(requestedSelection) ? requestedSelection : files[0].path;
+    requestedSelection && accepted.has(requestedSelection) ? requestedSelection : files[0]?.path ?? null;
 
   return {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Imported project',
@@ -260,7 +266,7 @@ export function planFileMerge(existing: DocumentFile[], incoming: DocumentFile[]
       renamed.push({ from: file.path, to: path });
     }
     taken.add(path);
-    files.push({ ...file, path, name: path.slice(PROJECT_FILES_PREFIX.length) });
+    files.push({ ...file, path, name: path.slice(path.lastIndexOf('/') + 1) });
   }
 
   return { files, added: incoming.length, renamed };

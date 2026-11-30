@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { StatusBar } from './StatusBar';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
@@ -12,6 +12,18 @@ beforeEach(() => {
 });
 
 describe('StatusBar', () => {
+  it('shows a saved selected file without hiding another file or pending deletion', () => {
+    const state = useWorkspaceStore.getState();
+    state.updateFileContent(state.files[0].path, '# Unsaved elsewhere');
+    state.setSelectedPath(state.files[1].path);
+    const { rerender } = render(<StatusBar />);
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+    expect(screen.getByText('1 other unsaved')).toBeInTheDocument();
+    act(() => state.deleteFile(state.files[0].path));
+    rerender(<StatusBar />);
+    expect(screen.getByText('1 pending removals')).toBeInTheDocument();
+  });
+
   it('shows selected file name', () => {
     render(<StatusBar />);
     expect(screen.getByText('intro.md')).toBeInTheDocument();

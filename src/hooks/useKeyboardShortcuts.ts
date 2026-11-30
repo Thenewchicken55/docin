@@ -23,7 +23,6 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers) {
       if (mod && key === 's') {
         e.preventDefault();
         handlers.onSave?.();
-        useWorkspaceStore.getState().markSaved();
       }
 
       if (mod && e.shiftKey && key === 'p') {

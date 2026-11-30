@@ -32,6 +32,19 @@ describe('referenceParser', () => {
       expect(refs[1].line).toBe(2);
     });
 
+    it('extracts every reference on a line in source order', () => {
+      const markdown = '[@fig:8] then [@sec:missing] and [@fig:8] then [@sec:missing]';
+      const refs = extractReferences(markdown);
+
+      expect(refs.map(ref => ref.text)).toEqual([
+        '[@fig:8]',
+        '[@sec:missing]',
+        '[@fig:8]',
+        '[@sec:missing]',
+      ]);
+      expect(refs.map(ref => ref.type)).toEqual(['figure', 'heading', 'figure', 'heading']);
+    });
+
     it('returns empty array for markdown with no references', () => {
       expect(extractReferences('# Hello\n\nNo refs here.')).toEqual([]);
     });
@@ -49,6 +62,16 @@ describe('referenceParser', () => {
       const markdown = '![alt](img.png)\n\n*Figure 1: System diagram*';
       const targets = extractDefinedTargets(markdown);
       expect(targets.figures.has(1)).toBe(true);
+    });
+
+    it('ignores headings and figure captions inside fenced code', () => {
+      const markdown = '````md\n# Example\n*Figure 99: Example*\n````\n\n# Real heading\n*Figure 2: Real figure*';
+      const targets = extractDefinedTargets(markdown);
+
+      expect(targets.headings.has('example')).toBe(false);
+      expect(targets.headings.has('real-heading')).toBe(true);
+      expect(targets.figures.has(99)).toBe(false);
+      expect(targets.figures.has(2)).toBe(true);
     });
 
     it('returns empty sets for empty markdown', () => {
@@ -79,6 +102,15 @@ describe('referenceParser', () => {
       const errors = lintReferences(markdown);
       const duplicateErrors = errors.filter((e) => e.type === 'duplicate_reference');
       expect(duplicateErrors.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('reports broken and duplicate same-line references without dropping occurrences', () => {
+      const markdown = '[@fig:8] [@fig:8] [@sec:missing] [@sec:missing]';
+      const errors = lintReferences(markdown);
+
+      expect(errors.filter(error => error.type === 'broken_reference')).toHaveLength(4);
+      expect(errors.filter(error => error.type === 'duplicate_reference')).toHaveLength(2);
+      expect(errors.every(error => error.line === 1)).toBe(true);
     });
 
     it('returns no errors for valid references', () => {

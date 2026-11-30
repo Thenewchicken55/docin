@@ -19,7 +19,7 @@ const mockFile: DocumentFile = {
 
 beforeEach(() => {
   useWorkspaceStore.getState().reset();
-  useWorkspaceStore.setState({ files: [mockFile], selectedPath: mockFile.path });
+  useWorkspaceStore.getState().replaceWorkspace([mockFile], mockFile.path);
 });
 
 function getEditor(container: HTMLElement) {
@@ -37,6 +37,63 @@ function StoreEditor() {
 }
 
 describe('MarkdownEditor', () => {
+  it('keeps following Markdown blocks separated when inserting a toolbar snippet', async () => {
+    const user = userEvent.setup();
+    render(<StoreEditor />);
+    await user.click(screen.getByRole('button', { name: /^Insert/ }));
+    await user.click(screen.getByRole('button', { name: 'Table' }));
+    expect(useWorkspaceStore.getState().files[0].content).toContain(`\n\n${mockFile.content}`);
+  });
+
+  it('restores independent undo histories and selections after switching files', () => {
+    const other = { path: 'docs/other.md', name: 'other.md', content: '# Other' };
+    useWorkspaceStore.getState().replaceWorkspace([mockFile, other], mockFile.path);
+    const { container } = render(<StoreEditor />);
+    const first = getEditor(container);
+    act(() => first.dispatch({
+      changes: { from: first.state.doc.length, insert: '\nFirst edit' },
+      selection: { anchor: 4 },
+    }));
+    act(() => useWorkspaceStore.getState().setSelectedPath(other.path));
+    const second = getEditor(container);
+    act(() => second.dispatch({ changes: { from: second.state.doc.length, insert: '\nSecond edit' } }));
+    act(() => useWorkspaceStore.getState().setSelectedPath(mockFile.path));
+    const restored = getEditor(container);
+    expect(restored.state.doc.toString()).toContain('First edit');
+    expect(restored.state.selection.main.anchor).toBe(4);
+    act(() => { expect(undo(restored)).toBe(true); });
+    expect(useWorkspaceStore.getState().files[0].content).toBe(mockFile.content);
+    expect(useWorkspaceStore.getState().files[1].content).toContain('Second edit');
+    act(() => useWorkspaceStore.getState().setSelectedPath(other.path));
+    act(() => { expect(undo(getEditor(container))).toBe(true); });
+    expect(useWorkspaceStore.getState().files[1].content).toBe(other.content);
+  });
+
+  it('preserves undo on rename and directs later edits to the new path', () => {
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: '\nBefore rename' } }));
+    act(() => { useWorkspaceStore.getState().renameFile(mockFile.path, 'renamed.md'); });
+    expect(getEditor(container)).toBe(view);
+    act(() => { expect(undo(view)).toBe(true); });
+    expect(useWorkspaceStore.getState().files[0]).toEqual({
+      ...mockFile, path: 'docs/renamed.md', name: 'renamed.md',
+    });
+  });
+
+  it('does not restore deleted history when a new file reuses its path', () => {
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: '\nPrivate deleted edit' } }));
+    act(() => {
+      useWorkspaceStore.getState().deleteFile(mockFile.path);
+      useWorkspaceStore.getState().addFile(mockFile.name);
+    });
+    const replacement = getEditor(container);
+    expect(replacement.state.doc.toString()).toBe('');
+    expect(undoDepth(replacement.state)).toBe(0);
+  });
+
   it('renders empty state when no file selected', () => {
     render(<MarkdownEditor file={null} />);
     expect(screen.getByText('No file selected')).toBeInTheDocument();

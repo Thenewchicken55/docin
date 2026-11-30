@@ -26,16 +26,17 @@ src/App.tsx                   shell: menubar, resizable panes, status bar, dialo
 src/components/editor/        CodeMirror 6 editor + mode toggle (edit/split/preview)
 src/lib/markdown/renderer.tsx react-markdown preview (sanitized, GFM, highlighted)
 src/lib/linting/              [@sec:slug] / [@fig:n] reference extraction and linting
-src-tauri/src/lib.rs          Rust commands: create/rename/delete/read file (std::fs)
+src/lib/files/desktopWorkspace.ts folder sessions, save snapshots and explicit IO errors
+src-tauri/src/workspace.rs    scoped native storage and external-change checks
+src/sw.ts                    offline shell and explicit update activation
 ```
 
 Three facts that surprise people:
 
-1. **Documents are virtual.** They live in the Zustand store and are persisted to
-   `localStorage` under `docin-workspace`. The Tauri file commands exist but no UI calls them
-   yet, so nothing is written to a real folder. See [known-issues.md](./known-issues.md).
-2. **"Save" only clears the dirty flag.** `markSaved()` sets `isDirty: false` and `lastSaved`;
-   it does not persist to disk. Persistence happens continuously through Zustand `persist`.
+1. **Desktop folders are authoritative.** Choose a workspace explicitly each session.
+   Startup `localStorage` is a recovery copy, not permission to reopen an arbitrary root.
+2. **Save is a snapshot operation.** Desktop writes the chosen folder; web flushes browser
+   persistence. Later edits stay dirty. Export ZIP backups separately from offline app caching.
 3. **`bun test` is not Vitest.** The script `bun run test` runs Vitest; the bare `bun test`
    command runs Bun's built-in runner and fails on this jsdom setup. Use the Vitest binary as
    shown in [testing.md](./testing.md).

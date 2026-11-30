@@ -4,9 +4,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CommandPalette } from './CommandPalette';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 function Harness() {
   const [open, setOpen] = useState(false);
+  useKeyboardShortcuts({ onOpenCommandPalette: () => setOpen(value => !value) });
   return <CommandPalette open={open} onOpenChange={setOpen} />;
 }
 

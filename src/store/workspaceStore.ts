@@ -18,6 +18,7 @@ export type FileMutationResult = { ok: true } | { ok: false; error: string };
 
 export interface WorkspaceState {
   workspaceRevision: number;
+  fileIds: Record<string, number>;
   files: DocumentFile[];
   selectedPath: string | null;
   projectName: string;
@@ -30,6 +31,9 @@ export interface WorkspaceState {
   autoSave: boolean;
   lastSaved: number | null;
   isDirty: boolean;
+  dirtyPaths: string[];
+  pendingDeletions: string[];
+  savedAtByPath: Record<string, number>;
 
   setSelectedPath: (path: string | null) => void;
   setProjectName: (name: string) => void;
@@ -52,12 +56,20 @@ export interface WorkspaceState {
   ) => void;
   mergeWorkspace: (files: DocumentFile[]) => MergeResult;
   applyProjectSettings: (settings: Partial<ProjectSettings>) => void;
-  markSaved: () => void;
+  markSaved: (path?: string | null) => void;
+  acknowledgeSaved: (files: DocumentFile[]) => void;
   reset: () => void;
+}
+
+let nextFileId = 0;
+
+function createFileIds(files: DocumentFile[]): Record<string, number> {
+  return Object.fromEntries(files.map(file => [file.path, ++nextFileId]));
 }
 
 const initialState = {
   workspaceRevision: 0,
+  fileIds: createFileIds(starterFiles),
   files: starterFiles,
   selectedPath: starterFiles[0]?.path ?? null,
   projectName: 'Untitled project',
@@ -70,6 +82,9 @@ const initialState = {
   autoSave: true,
   lastSaved: null,
   isDirty: false,
+  dirtyPaths: [] as string[],
+  pendingDeletions: [] as string[],
+  savedAtByPath: {} as Record<string, number>,
 };
 
 const workspaceStorage = createSafeStorage<PersistedWorkspace>({});
@@ -110,6 +125,9 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set(state => ({
           files: [...state.files, newFile],
           selectedPath: newPath,
+          fileIds: { ...state.fileIds, [newPath]: ++nextFileId },
+          dirtyPaths: [...state.dirtyPaths, newPath],
+          isDirty: true,
         }));
         return { ok: true };
       },
@@ -125,23 +143,42 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         if (files.some(f => f.path === newPath)) {
           return { ok: false, error: `A file already exists at "${newPath}". Choose a different name.` };
         }
-        set(state => ({
-          files: state.files.map(f =>
-            f.path === oldPath
-              ? { ...f, path: newPath, name: newPath.slice(newPath.lastIndexOf('/') + 1) }
-              : f
-          ),
-          selectedPath: state.selectedPath === oldPath ? newPath : state.selectedPath,
-          compositionPaths: state.compositionPaths.map(path => path === oldPath ? newPath : path),
-        }));
+        set(state => {
+          const { [oldPath]: id, ...fileIds } = state.fileIds;
+          const { [oldPath]: savedAt, ...savedAtByPath } = state.savedAtByPath;
+          return {
+            files: state.files.map(f =>
+              f.path === oldPath
+                ? { ...f, path: newPath, name: newPath.slice(newPath.lastIndexOf('/') + 1) }
+                : f
+            ),
+            fileIds: { ...fileIds, [newPath]: id ?? ++nextFileId },
+            savedAtByPath: savedAt ? { ...savedAtByPath, [newPath]: savedAt } : savedAtByPath,
+            selectedPath: state.selectedPath === oldPath ? newPath : state.selectedPath,
+            compositionPaths: state.compositionPaths.map(path => path === oldPath ? newPath : path),
+            dirtyPaths: [...state.dirtyPaths.filter(path => path !== oldPath), newPath],
+            pendingDeletions: [...new Set([...state.pendingDeletions, oldPath])],
+            isDirty: true,
+          };
+        });
         return { ok: true };
       },
 
       deleteFile: (path) => {
         set(state => {
+          if (!state.files.some(file => file.path === path)) return state;
           const remaining = state.files.filter(f => f.path !== path);
+          const fileIds = { ...state.fileIds };
+          const savedAtByPath = { ...state.savedAtByPath };
+          delete fileIds[path];
+          delete savedAtByPath[path];
           return {
             files: remaining,
+            fileIds,
+            savedAtByPath,
+            dirtyPaths: state.dirtyPaths.filter(p => p !== path),
+            pendingDeletions: [...new Set([...state.pendingDeletions, path])],
+            isDirty: true,
             selectedPath:
               state.selectedPath === path
                 ? remaining[0]?.path ?? null
@@ -152,12 +189,14 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       },
 
       updateFileContent: (path, content) => {
-        set(state => ({
-          files: state.files.map(f =>
-            f.path === path ? { ...f, content } : f
-          ),
-          isDirty: true,
-        }));
+        set(state => {
+          if (!state.files.some(file => file.path === path && file.content !== content)) return state;
+          return {
+            files: state.files.map(f => f.path === path ? { ...f, content } : f),
+            dirtyPaths: [...new Set([...state.dirtyPaths, path])],
+            isDirty: true,
+          };
+        });
       },
 
       setEditorMode: (mode) => set({ editorMode: mode }),
@@ -177,6 +216,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set(state => ({
           workspaceRevision: state.workspaceRevision + 1,
           files,
+          fileIds: createFileIds(files),
           selectedPath:
             selectedPath && files.some(f => f.path === selectedPath)
               ? selectedPath
@@ -184,31 +224,73 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           compositionPaths: files.map(f => f.path),
           projectName: projectName?.trim() || state.projectName,
           isDirty: false,
+          dirtyPaths: [],
+          pendingDeletions: [],
+          savedAtByPath: {},
         })),
 
       mergeWorkspace: (files) => {
         let result: MergeResult = { files: [], added: 0, renamed: [] };
         set(state => {
           result = planFileMerge(state.files, files);
-          return { files: result.files };
+          const added = result.files.slice(state.files.length);
+          return {
+            files: result.files,
+            fileIds: { ...state.fileIds, ...createFileIds(added) },
+            dirtyPaths: [...state.dirtyPaths, ...added.map(file => file.path)],
+            isDirty: state.isDirty || added.length > 0,
+          };
         });
         return result;
       },
 
       applyProjectSettings: (settings) => set(settings),
 
-      markSaved: () => set({ isDirty: false, lastSaved: Date.now() }),
+      markSaved: (path) => set(state => {
+        const target = path === undefined ? state.selectedPath : path;
+        const dirtyPaths = state.dirtyPaths.filter(p => p !== target);
+        const now = Date.now();
+        return {
+          dirtyPaths,
+          isDirty: dirtyPaths.length > 0 || state.pendingDeletions.length > 0,
+          lastSaved: now,
+          savedAtByPath: target ? { ...state.savedAtByPath, [target]: now } : state.savedAtByPath,
+        };
+      }),
+      acknowledgeSaved: (savedFiles) => set(state => {
+        const saved = new Map(savedFiles.map(file => [file.path, file.content]));
+        const dirtyPaths = state.dirtyPaths.filter(path =>
+          state.files.find(file => file.path === path)?.content !== saved.get(path)
+        );
+        const pendingDeletions = state.pendingDeletions.filter(path => saved.has(path));
+        const now = Date.now();
+        return {
+          dirtyPaths,
+          pendingDeletions,
+          isDirty: dirtyPaths.length > 0 || pendingDeletions.length > 0,
+          lastSaved: now,
+          savedAtByPath: {
+            ...state.savedAtByPath,
+            ...Object.fromEntries(savedFiles
+              .filter(file => state.files.some(current => current.path === file.path && current.content === file.content))
+              .map(file => [file.path, now])),
+          },
+        };
+      }),
       reset: () => set(state => ({ ...initialState, workspaceRevision: state.workspaceRevision + 1 })),
     }),
     {
       name: PERSIST_KEY,
       version: WORKSPACE_SCHEMA_VERSION,
       storage: workspaceStorage,
-      partialize: ({ workspaceRevision: _workspaceRevision, ...state }) => state,
+      partialize: ({ workspaceRevision: _workspaceRevision, fileIds: _fileIds, ...state }) => state,
       // Both paths end in normalizeWorkspace: a payload that is well-formed version 2
       // but structurally wrong must not reach the app just because no migration ran.
       migrate: (persisted) => persisted as PersistedWorkspace,
-      merge: (persisted, current) => ({ ...current, ...normalizeWorkspace(persisted) }),
+      merge: (persisted, current) => {
+        const normalized = normalizeWorkspace(persisted);
+        return { ...current, ...normalized, fileIds: createFileIds(normalized.files ?? current.files) };
+      },
     }
   )
 );

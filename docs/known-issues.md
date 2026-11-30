@@ -9,147 +9,27 @@ removed", so do not renumber. See the Documentation section of
 
 | ID | Severity | Area | Summary |
 | --- | --- | --- | --- |
-| K1 | High | Persistence | Documents never touch the filesystem; everything lives in `localStorage` |
-| K8 | Medium | Figures | Figure numbers come from a module-level counter, not from the document |
-| K9 | Medium | Toolbar | Reference/image insert buttons insert hard-coded placeholders |
-| K10 | Medium | Tauri | File commands accept arbitrary paths and are unreachable from the UI |
-| K12 | Low | State | `isDirty` is global, not per file |
-| K13 | Low | Editor | Switching files recreates CodeMirror and loses undo history/scroll |
-| K16 | Low | Lint | Only the first reference per line is checked |
-| K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
-| K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
-| K20 | Medium | Import | Folder import relies on `webkitdirectory`, so in a webview without it the dialog only offers a file picker |
-| K24 | Medium | Performance | Editor and highlighting ship together in a large initial JavaScript chunk |
-| K25 | Medium | Web | The web manifest does not make the application available offline |
 | K26 | Medium | Distribution | Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized |
-| K27 | Low | Licensing | README and crate declare MIT but no license file is present |
 | K28 | Low | Desktop identity | The application identifier ends in `.app`, triggering a Tauri packaging warning |
 
 ---
-
-## K1 — Documents are virtual
-
-`workspaceStore.ts` persists the whole document set under `localStorage["docin-workspace"]`
-(debounced and versioned, with quota failures surfaced — see D11).
-`markSaved()` only flips `isDirty` and records a timestamp. `src/lib/files/tauri.ts` wraps real
-Rust filesystem commands, but nothing imports it. Consequences:
-
-- Clearing site data in the web app, or the webview's storage, destroys all documents.
-- Two origins (web dev server, Tauri webview, PWA) hold separate copies.
-- The desktop app cannot open an existing folder, so "workspace" is a logical prefix
-  (`docs/…`), not a real directory.
-
-`File → Export/Import Project…` round-trips a `project.json` + `docs/` folder (see D10), so
-work can leave the browser, but the app itself still never opens or saves a real folder.
-
-**Next step:** decide the persistence story before building more file features — either
-(a) make Tauri authoritative with a folder picker + read on boot + write on save, or (b) keep
-`localStorage`/IndexedDB and stop calling it a filesystem. `idb` is already a dependency.
-
-## K8 — Figure numbering is a global counter
-
-`src/lib/images/imageSupport.ts` keeps `let nextFigureNumber = 1` at module scope. Numbering
-continues across every document in a session and resets to 1 on reload, so inserted captions
-can collide with `*Figure N:*` captions already in the file — and the linter then reports
-duplicate/broken references. Derive the next number from the target document's existing
-`*Figure N:*` captions instead.
-
-## K9 — Toolbar inserts placeholders
-
-`CollapsibleToolbar` inserts fixed content:
-
-- Heading reference → `#intro` / "Introduction"
-- Figure reference → figure `1`
-- Insert Figure → `/assets/example.png` / "System architecture"
-
-None of these prompt the user or read the document. Either remove them from the toolbar until
-a picker exists, or open a small dialog listing real headings/figures.
-
-## K10 — Desktop file layer is inert and unscoped
-
-The Rust commands write any path passed by the frontend (`std::fs::write`), with no
-path-jail, no canonicalisation, and no dialog. They can only be invoked from the app's own
-JS (capability `core:default`), but once wired into the UI they become a path-traversal risk
-with symlinks. Before enabling them: pick a workspace root, validate that resolved paths stay
-inside it, and use `tauri-plugin-dialog`/`fs` scoping rather than hand-rolled `std::fs`.
-
-## K12 — One dirty flag for all files
-
-`isDirty` flips on any edit and clears on any save, so editing `a.md`, switching to `b.md`,
-and saving reports the wrong state. If per-file save status matters, store `dirtyPaths: Set<string>`
-or a `dirty: boolean` on `DocumentFile`.
-
-## K13 — Editor is rebuilt on every file switch
-
-The mount effect depends on the selected path and destroys/recreates the `EditorView`, which
-drops undo history, scroll position and selection. Cache per-file `EditorState` and scroll
-positions before switching, and restore them on selection. That cache must also handle
-rename/delete and project replacement; a fresh `EditorState` alone does not preserve undo.
-
-## K16 — Lint sees one reference per line
-
-`extractReferences` uses `line.match(/\[@sec:([^\]]+)\]/)` (no `g`), so a line containing two
-references only reports the first. Use `matchAll` if multi-reference lines matter.
-
-## K17 — Stale documentation
-
-- `plan.md` is a pasted assistant transcript, and `IMPLEMENTATION_PLAN.md` describes the
-  pre-Zustand/pre-CodeMirror state ("no global state manager", files that already exist).
-  Archive both (for example `docs/history/`) or delete them; keep this folder as the accurate
-  source.
-
-## K20 — Folder import depends on `webkitdirectory`
-
-`ProjectModal` flags a hidden `<input type="file">` with `webkitdirectory` after mount and
-calls it from "Choose folder...". Where the webview does not implement that attribute (reported
-in the desktop shell), the button opens an ordinary file picker, so a project folder cannot be
-chosen and the dialog looks like it wants a single file. The `.zip` path always works.
-
-**Next step:** feature-detect the attribute and, when it is missing, either hide the folder
-button with an explanation or read the folder through `tauri-plugin-dialog` and scoped Rust
-commands. Never treat a single picked file as a project.
-
-## K18 — CSP disabled
-
-`src-tauri/tauri.conf.json` sets `"security": { "csp": null }`. User Markdown is sanitised by
-`rehype-sanitize`, which limits the risk, but a restrictive CSP is still expected before
-distributing binaries. Note that the preview intentionally loads remote images/links.
-
-## K24 — Large initial bundle
-
-The Vite 8 production build emits approximately 1.14 MB of minified JavaScript (378 KB gzip)
-in one entry chunk and reports its 500 KB warning. `App.tsx` statically imports the editor,
-dialogs and Markdown preview; syntax highlighting is included even on unsupported screens.
-Measure cold start and lazy-load expensive optional surfaces before raising warning limits.
-Unused installed libraries are a separate dependency-maintenance cost; installed size does
-not prove that a library is shipped in the bundle.
-
-## K25 — No offline web app shell
-
-`public/manifest.json` provides install metadata, but there is no service worker or offline
-asset cache. Saved documents can remain in storage while the hosted application itself
-cannot load without a network connection. Browser install support also varies. A future
-`vite-plugin-pwa` integration needs an explicit update/reload policy so an update cannot
-discard unsaved edits; desktop installers already bundle the web assets.
 
 ## K26 — Release signing is not production-ready
 
 The release matrix builds Windows installers without an Authenticode certificate, so
 SmartScreen warnings are expected. macOS uses the ad-hoc identity `-`, which is not an
 Apple Developer ID signature or notarization and does not establish publisher trust.
-No signing credentials are required to build draft artifacts, but this is not equivalent to
-a publicly trusted release. See [releases.md](./releases.md) before publishing.
-
-## K27 — Missing license text
-
-The README says MIT and `src-tauri/Cargo.toml` declares MIT, but no `LICENSE` file is tracked.
-The maintainer should confirm the copyright holder and add the actual license text before
-store submission or redistribution. Do not invent a copyright attribution.
+The workflow now supports explicit signed mode and fails credential preflight when secrets
+are missing. It does not create certificates or establish trust by itself. Provision the
+documented credentials and validate downloaded installers before closing this issue.
+See [releases.md](./releases.md).
 
 ## K28 — Application identifier needs a deliberate migration
 
 Tauri warns that `com.docin.app` ends with `.app`, conflicting with the macOS bundle
-extension. It is intentionally unchanged here: the identifier also participates in
-application identity and data-directory selection. Pick an owned, stable reverse-domain
-identifier before store submission, and plan migration of existing desktop storage instead
-of renaming it casually and making documents appear lost.
+extension. The maintainer has selected `io.github.thenewchicken55.docin`, but adoption is
+blocked on a verified legacy storage migration. Windows/Linux derive webview directories
+from the application identifier; macOS WebKit storage cannot safely be assumed to migrate
+by copying that same directory. Keep `com.docin.app` until clean-install and upgrade tests on
+all platforms prove recovery of existing documents and preferences. Do not read or copy a
+real user's profile during development; use isolated synthetic fixtures.

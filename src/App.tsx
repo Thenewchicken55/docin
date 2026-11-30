@@ -1,23 +1,26 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Group as ResizablePanelGroup, Panel as ResizablePanel, Separator as ResizableHandle } from 'react-resizable-panels';
 import { MenuBar } from './components/MenuBar';
 import { SidebarTabs } from './components/sidebar/SidebarTabs';
-import { MarkdownEditor } from './components/editor/MarkdownEditor';
 import { LintPanel } from './components/linting/LintPanel';
 import { StatusBar } from './components/StatusBar';
-import { CommandPalette } from './components/CommandPalette';
 import { PersistenceNotice } from './components/PersistenceNotice';
+import { UpdateNotice } from './components/UpdateNotice';
 import { FileNameForm } from './components/FileNameForm';
-import { CompositionModal } from './components/modal/CompositionModal';
-import { ProjectModal } from './components/modal/ProjectModal';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Monitor, X } from 'lucide-react';
-import { useWorkspaceStore } from './store/workspaceStore';
+import { flushWorkspacePersistence, useWorkspaceStore } from './store/workspaceStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useUnsupportedViewport } from './hooks/useUnsupportedViewport';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
 import { lintReferences } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
+import { isDesktop, openDesktopWorkspace, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
+
+const MarkdownEditor = lazy(() => import('./components/editor/MarkdownEditor').then(module => ({ default: module.MarkdownEditor })));
+const CommandPalette = lazy(() => import('./components/CommandPalette').then(module => ({ default: module.CommandPalette })));
+const CompositionModal = lazy(() => import('./components/modal/CompositionModal').then(module => ({ default: module.CompositionModal })));
+const ProjectModal = lazy(() => import('./components/modal/ProjectModal').then(module => ({ default: module.ProjectModal })));
 
 function restoreWorkspaceFocus(event: Event, trigger: HTMLElement | null) {
   event.preventDefault();
@@ -41,6 +44,10 @@ function Workspace() {
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
+  const ioSession = useWorkspaceIO(s => s.session);
+  const ioBusy = useWorkspaceIO(s => s.busy);
+  const ioError = useWorkspaceIO(s => s.error);
+  const [pendingAction, setPendingAction] = useState<{ run: () => void; cancel?: () => void } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ file: DocumentFile; revision: number } | null>(null);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const deleteTarget = pendingDelete?.revision === workspaceRevision && files.includes(pendingDelete.file)
@@ -82,23 +89,83 @@ function Workspace() {
   }, [newFileOpen]);
 
   const handleSave = useCallback(() => {
-    useWorkspaceStore.getState().markSaved();
+    void saveWorkspace();
   }, []);
 
-  // Auto-save: when enabled, debounce marking as saved
+  const handleOpenFolder = useCallback(() => {
+    if (useWorkspaceIO.getState().busy) return;
+    const state = useWorkspaceStore.getState();
+    const run = () => { void openDesktopWorkspace(); };
+    if (state.isDirty || (!useWorkspaceIO.getState().session && state.files.length > 0)) {
+      setPendingAction({ run });
+    } else {
+      run();
+    }
+  }, []);
+
+  const beforeImportReplacement = useCallback(() => new Promise<boolean>(resolve => {
+    const proceed = () => {
+      useWorkspaceIO.setState({ session: null });
+      resolve(true);
+    };
+    if (isDesktop() && useWorkspaceStore.getState().isDirty) {
+      setPendingAction({ run: proceed, cancel: () => resolve(false) });
+    } else {
+      proceed();
+    }
+  }), []);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (useWorkspaceStore.getState().isDirty && (isDesktop() || !flushWorkspacePersistence())) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktop()) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      const currentWindow = getCurrentWindow();
+      const unlisten = await currentWindow.onCloseRequested(event => {
+        if (!useWorkspaceStore.getState().isDirty && !useWorkspaceIO.getState().busy) return;
+        event.preventDefault();
+        setPendingAction({
+          run: () => {
+            void currentWindow.destroy().catch(error => {
+              useWorkspaceIO.setState({ error: `Could not close the window: ${String(error)}` });
+            });
+          },
+        });
+      });
+      if (disposed) unlisten();
+      else stop = unlisten;
+    }).catch(error => {
+      useWorkspaceIO.setState({ error: `The native close guard could not be installed: ${String(error)}` });
+    });
+    return () => { disposed = true; stop?.(); };
+  }, []);
+
+  // Never open a native folder picker from the auto-save timer.
   const autoSave = useWorkspaceStore((s) => s.autoSave);
   const isDirty = useWorkspaceStore((s) => s.isDirty);
   useEffect(() => {
-    if (!autoSave || !isDirty) return;
+    if (!autoSave || !isDirty || ioBusy || ioError) return;
     const timer = setTimeout(() => {
-      useWorkspaceStore.getState().markSaved();
+      if (!isDesktop() || useWorkspaceIO.getState().session) void saveWorkspace();
     }, 2000);
     return () => clearTimeout(timer);
-  }, [autoSave, isDirty, selectedFile?.content]);
+  }, [autoSave, isDirty, files, ioBusy, ioError, ioSession]);
 
   useKeyboardShortcuts({
     onNewFile: handleNewFile,
     onSave: handleSave,
+    onOpenCommandPalette: () => setIsPaletteOpen(v => !v),
     onToggleSidebar: () => setSidebarVisible((v) => !v),
   });
 
@@ -109,6 +176,8 @@ function Workspace() {
       <div className="app-shell-ide">
         <MenuBar
           onNewFile={handleNewFile}
+          onSave={handleSave}
+          onOpenFolder={isDesktop() ? handleOpenFolder : undefined}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onOpenCompose={() => setIsComposeOpen(true)}
           onOpenCommandPalette={() => setIsPaletteOpen(true)}
@@ -117,6 +186,13 @@ function Workspace() {
           onDeleteFile={requestDeleteFile}
         />
         <PersistenceNotice />
+        <UpdateNotice />
+        {(ioError || ioBusy || isDesktop()) && (
+          <div className="persistence-notice" role={ioError ? 'alert' : 'status'}>
+            <span>{ioError ?? (ioBusy ? 'Saving or opening workspace...' : ioSession ? `Folder: ${ioSession.name}` : 'Recovery copy only. Open a workspace folder or Save to create one.')}</span>
+            {ioError && <button onClick={() => useWorkspaceIO.setState({ error: null })}>Dismiss</button>}
+          </div>
+        )}
         <div className="app-main">
           <ResizablePanelGroup orientation="horizontal" className="app-workspace">
             {sidebarVisible && (
@@ -138,7 +214,9 @@ function Workspace() {
             )}
             <ResizablePanel id="editor" minSize="40%">
               <main className="editor-pane">
-                <MarkdownEditor file={selectedFile} />
+                <Suspense fallback={<p role="status">Loading editor...</p>}>
+                  <MarkdownEditor file={selectedFile} />
+                </Suspense>
               </main>
             </ResizablePanel>
             {lintCount > 0 && (
@@ -152,27 +230,28 @@ function Workspace() {
           </ResizablePanelGroup>
         </div>
         <StatusBar />
-        <CommandPalette
+        {isPaletteOpen && <Suspense fallback={<p role="status">Loading commands...</p>}><CommandPalette
           open={isPaletteOpen}
           onOpenChange={setIsPaletteOpen}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
           onDeleteFile={requestDeleteFile}
-        />
-        <CompositionModal
+        /></Suspense>}
+        {isComposeOpen && <Suspense fallback={<p role="status">Loading composer...</p>}><CompositionModal
           isOpen={isComposeOpen}
           onClose={() => setIsComposeOpen(false)}
           files={files}
           selectedPaths={compositionPaths}
           onTogglePath={toggleCompositionPath}
-        />
+        /></Suspense>}
         {projectMode && (
-          <ProjectModal
+          <Suspense fallback={<p role="status">Loading project tools...</p>}><ProjectModal
             key={projectMode}
             mode={projectMode}
             onClose={() => setProjectMode(null)}
-          />
+            onBeforeReplace={beforeImportReplacement}
+          /></Suspense>
         )}
         <Dialog.Root open={newFileOpen} onOpenChange={setNewFileOpen}>
           <Dialog.Portal>
@@ -192,6 +271,42 @@ function Workspace() {
                   <X size={16} />
                 </button>
               </Dialog.Close>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <Dialog.Root
+          open={pendingAction !== null}
+          onOpenChange={open => {
+            if (!open && !ioBusy) { pendingAction?.cancel?.(); setPendingAction(null); }
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-backdrop" />
+            <Dialog.Content className="dialog-content">
+              <Dialog.Title>Keep your workspace changes?</Dialog.Title>
+              <Dialog.Description className="dialog-description">
+                Save the current workspace before continuing, discard it, or cancel. Saving on desktop writes all files to the chosen folder.
+              </Dialog.Description>
+              <div className="dialog-actions">
+                <Dialog.Close asChild><button className="secondary-button" autoFocus disabled={ioBusy}>Cancel</button></Dialog.Close>
+                <button className="secondary-button" disabled={ioBusy} onClick={() => {
+                  const action = pendingAction;
+                  setPendingAction(null);
+                  action?.run();
+                }}>Discard changes</button>
+                <button className="primary-button" disabled={ioBusy} onClick={() => {
+                  void saveWorkspace().then(saved => {
+                    if (!saved) return;
+                    if (useWorkspaceStore.getState().isDirty) {
+                      useWorkspaceIO.setState({ error: 'More edits arrived while saving. Save again before continuing.' });
+                      return;
+                    }
+                    const action = pendingAction;
+                    setPendingAction(null);
+                    action?.run();
+                  });
+                }}>Save and continue</button>
+              </div>
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>

@@ -10,8 +10,8 @@ Docin is one web front end with three ways to run it:
 | Desktop | same front end inside Tauri 2 | `src-tauri/tauri.conf.json`, dev URL 5173, bundled `dist/` |
 | Tests | jsdom via Vitest | `src/test-setup.ts` provides missing browser APIs |
 
-There is no server, no network calls, and no authentication. Everything runs on the user's
-machine.
+There is no application server or authentication. Remote Markdown images/links are intentional;
+the browser also fetches versioned application assets and service-worker updates.
 
 ## Directory map
 
@@ -45,7 +45,7 @@ src/hooks/
 
 src/lib/
   files/workspace.ts        starterFiles, getSelectedFile
-  files/tauri.ts            invoke() wrappers for the Rust file commands (currently unused)
+  files/desktopWorkspace.ts scoped native sessions, snapshots, browser flushes, IO errors
   markdown/headingParser.ts heading extraction + slug rules
   markdown/renderer.tsx     MarkdownPreview (react-markdown pipeline, heading ids)
   linting/referenceParser.ts [@sec:] / [@fig:] extraction and linting
@@ -60,7 +60,9 @@ src/styles/globals.css     all application CSS (1550+ lines, CSS variables + the
 src/test-setup.ts          jest-dom, ResizeObserver/Range/scrollIntoView/matchMedia/localStorage polyfills
 
 e2e/app.spec.ts            Playwright smoke tests
-src-tauri/src/lib.rs       Tauri builder + create/rename/delete/read_file commands
+src/sw.ts                 versioned offline shell + explicit multi-tab-safe activation
+src-tauri/src/lib.rs       Tauri builder + picker-owned workspace commands
+src-tauri/src/workspace.rs capability-scoped filesystem, baselines, atomic file replacement
 ```
 
 ## Data flow
@@ -83,8 +85,9 @@ is relative to the file's current folder unless an explicit `docs/` path is supp
 Both actions return `{ ok: true }` or `{ ok: false, error }`; callers keep their dialog open
 and display the error without changing the workspace. Project merges still suffix collisions.
 
-Store state: `files`, `selectedPath`, `projectName`, `compositionPaths`, `editorMode`, `theme`,
-`fontSize`, `showLineNumbers`, `wordWrap`, `autoSave`, `lastSaved`, `isDirty`.
+Store state includes `files`, selection/composition, preferences, `dirtyPaths`,
+`pendingDeletions` and `savedAtByPath`; `isDirty` summarizes outstanding workspace changes.
+Runtime-only file identities survive renames but are regenerated on replacement/reload.
 
 `selectedFile` is derived, never stored: `files.find(f => f.path === selectedPath) ?? files[0]`.
 `deleteFile` reselects the first remaining file when the active one is removed. Rename
@@ -105,20 +108,24 @@ confirmation. Focus returns to the invoker, or the editor if that control was re
   selection. Replacing the document externally updates its content and clears old undo
   without marking the imported content dirty. Workspace replacement/reset increments a
   non-persisted revision, clearing old undo even if the new path and content are identical.
-  File switches still recreate the view.
+  File switches restore cached per-file state, selection and scroll snapshots; deletion,
+  replacement and path reuse cannot recover another file's undo history.
 - `useResolvedTheme` resolves explicit light/dark choices or subscribes to OS appearance
   changes for auto mode. The app shell and editor share that resolution; OS changes do not
   rewrite the stored preference.
-- ⌘S, `File → Save`, and the editor keymap call `markSaved()`.
-- Auto-save (on by default) is a 2-second debounce in `App.tsx` that also calls `markSaved()`.
-- Neither path writes a file. `markSaved()` only clears `isDirty`; what actually persists the
-  document is the store write, and it persists on every state change.
+- ⌘S, `File → Save`, and auto-save call `saveWorkspace()`. Desktop writes a full snapshot
+  into the explicitly selected native folder; web flushes browser persistence.
+- Auto-save is debounced for 2 seconds and never opens a native picker. Without a native
+  session, Save asks the user to choose a folder; startup storage is recovery only.
+- An acknowledgement clears only paths matching the saved snapshot. Later edits/deletions
+  remain dirty, and a completed save cannot mark a replacement workspace saved.
+- Native folder switches, replace imports and dirty window closes offer Save/Discard/Cancel.
 - Persistence goes through `src/lib/persistence/storage.ts` (D11): writes are coalesced into a
   300 ms window and flushed on `pagehide`/`visibilitychange`, the payload is versioned and
   normalized by `normalizeWorkspace` on read, a recovery copy is refreshed every 30 s, and an
   unreadable payload is parked under `docin-workspace.corrupt` rather than deleted. Write
   failures publish to `src/lib/persistence/health.ts` and render in `PersistenceNotice`.
-- See K1 in [known-issues.md](./known-issues.md): none of this is a filesystem.
+- Browser persistence remains a recovery/interchange copy, not a filesystem permission grant.
 
 ### Preview
 
@@ -127,21 +134,23 @@ confirmation. Focus returns to the invoker, or the editor if that control was re
 ```text
 react-markdown
   + remark-gfm          tables, task lists, strikethrough
-  + rehype-highlight    fenced code highlighting
-  + rehype-sanitize     strips unsafe HTML (the Tauri CSP is null, so this matters)
+  + rehype-highlight    loaded only for fenced-code documents; plain text while loading
+  + rehype-sanitize     strips unsafe HTML, independently of native CSP
 ```
 
-Custom components wrap tables and code blocks for styling, force links to
-`target="_blank" rel="noopener noreferrer"`, and a post-render effect assigns slug `id`s to
-headings that lack one. The same component is used by the split/preview panes, the mobile
-workspace, and the composition modal.
+Custom components wrap tables/code blocks, keep fragment links in the current document and
+open external links with `target="_blank" rel="noopener noreferrer"`. A post-render effect
+refreshes heading slugs and figure-caption anchors after editing. The preview, editor,
+palette and optional dialogs load on demand.
+The initial entry is approximately 267 KB minified / 86 KB gzip, rather than 1.14 MB.
+The deferred editor still exceeds Vite's 500 KB warning threshold; no warning limit was raised.
 
 ### Reference linting
 
 ```text
 App.tsx: 800 ms debounce on selectedFile.content
   → lintReferences(markdown)
-      extractReferences       regex [@sec:slug] and [@fig:N] (first match per line)
+      extractReferences       every [@sec:slug] and [@fig:N] in source order
       extractDefinedTargets   parseHeadings() slugs + "*Figure N:" captions
   → LintError[] (broken_reference | duplicate_reference)
   → LintPanel; the panel is rendered only when errors.length > 0 and takes 22% of the width
@@ -177,8 +186,9 @@ live only in the Markdown files. Paths are validated (`docs/` only, no absolute 
 also reject more than 2,000 entries or more than 25 MB of accepted expanded content; ZIP input
 itself is capped at 25 MB before reading. Archive counts include ignored entries, and expansion
 is accounted before each decompression allocation. Limit errors reject the import without
-replacing the workspace. The Tauri build uses the same format; the native folder transport is
-not implemented yet.
+replacing the workspace. Desktop uses a Rust-owned directory picker; web feature-detects
+directory inputs and explains when unavailable. Native folders may omit metadata or contain
+an empty `docs/`; all valid documents are retained even if a metadata roster is stale.
 
 ### Supported viewport and pane sizing
 
@@ -196,18 +206,33 @@ width cannot hold both control groups. A container query stacks source and previ
 
 ### Desktop layer
 
-`src-tauri/src/lib.rs` registers four commands backed by `std::fs`:
+`src-tauri/src/lib.rs` registers four commands available only to the main window:
 
-| Command | Rust implementation |
+| Command | Behavior |
 | --- | --- |
-| `create_file(path, content)` | `std::fs::write` |
-| `rename_file(old_path, new_path)` | `std::fs::rename` |
-| `delete_file(path)` | `std::fs::remove_file` |
-| `read_file(path)` | `std::fs::read_to_string` |
+| `open_workspace_folder()` | Native picker returns a scoped session token, name and entries |
+| `create_workspace_folder(entries)` | Picker creates an initial workspace without overwriting untracked documents |
+| `save_workspace(token, entries)` | Validates the session and external-change baseline before snapshot writes |
+| `import_project_folder()` | Native picker returns import entries without granting a save session |
 
-`src/lib/files/tauri.ts` wraps them with `invoke()`, typed Promise APIs. **Nothing in the UI
-imports that module**, so the desktop build behaves exactly like the web build. The Tauri
-capability set is `core:default` only; `tauri-plugin-log` is enabled in debug builds.
+`cap-std`/`cap-fs-ext` confine operations to the chosen root; no arbitrary frontend absolute
+paths or generic filesystem permissions are exposed. Writes use exclusive temporary files,
+sync and atomic file replacement. Untracked files are not recursively deleted. Baseline
+checks reject detected external edits, but are not cross-process atomic compare-and-swap:
+an external writer racing after the last check can still conflict. Reopen after conflicts.
+
+Production CSP disallows inline/eval scripts, objects, frames and form submission; Tauri
+adds its generated script hashes/nonces. Inline styles remain necessary for CodeMirror,
+Radix and panel sizing. Remote images remain allowed. Development has a separate local HMR
+policy; it is not the shipped policy.
+
+### Offline web lifecycle
+
+The production web app precaches only versioned build assets, never documents. A navigation
+loads the same-version cached shell, not fresh HTML with old scripts. Updates wait for a
+visible confirmation, successful browser persistence and a single remaining in-scope tab.
+Activation is requested over a message channel; controller change reloads only after approval.
+Undo history is deliberately not persisted. Desktop uses bundled assets, not a service worker.
 
 ## Where to add things
 
@@ -220,6 +245,6 @@ capability set is `core:default` only; `tauri-plugin-log` is enabled in debug bu
 | New lint rule | `lib/linting/referenceParser.ts` (+ test next to it) |
 | New preview element | `lib/markdown/renderer.tsx` `components` map |
 | New global style | `src/styles/globals.css` in the matching section, using CSS variables |
-| New desktop file operation | Rust command in `src-tauri/src/lib.rs`, wrapper in `lib/files/tauri.ts` |
+| New desktop file operation | Scoped helper in `src-tauri/src/workspace.rs`, permission in `build.rs`/capabilities, `desktopWorkspace.ts` |
 | New project metadata field | `lib/project/format.ts` (type, `serializeProject`, `parseProject`) + `ProjectModal` UI |
 | New project transport | `lib/project/` adapter, then call it from `ProjectModal.tsx` |

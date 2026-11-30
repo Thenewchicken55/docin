@@ -1,3 +1,7 @@
+# Historical planning transcript
+
+Archived for context only. Use the [maintainer documentation](../README.md) for the current app.
+
 Optimized tool selectionI’m going to map out the product direction and create the planning documents in the workspace so you can review them before any implementation begins.
 
 Read [](file:///Users/eliaa/Code/Docin.MD)

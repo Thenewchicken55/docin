@@ -9,8 +9,8 @@ reverse or will otherwise be re-litigated. Format: context → decision → cons
 and also run in a browser.
 **Decision:** one React 18 + TypeScript + Vite front end, wrapped by Tauri 2 for desktop, with
 a PWA manifest for browser install.
-**Consequences:** the web build is the real app; Tauri only adds native packaging and (future)
-filesystem access. Desktop-only features must keep a web fallback. Tauri v2 config,
+**Consequences:** Tauri adds native packaging and scoped folder access. Desktop-only features
+must keep a web fallback. Tauri v2 config,
 capabilities and the Rust crate live in `src-tauri/`.
 
 ## D2 — Zustand with `persist` over Context/Redux/IndexedDB
@@ -20,9 +20,8 @@ across distant components; the pre-migration app kept everything in `App.tsx` `u
 **Decision:** a single Zustand store (`src/store/workspaceStore.ts`) with the `persist`
 middleware and `localStorage` key `docin-workspace`.
 **Consequences:** trivial selector-based access and no provider tree. Persistence is
-synchronous and size-limited (~5 MB), has no schema versioning yet, and is *not* a filesystem
-(see K1 in [known-issues.md](./known-issues.md)). IndexedDB via `idb` is installed for a future
-migration.
+synchronous and quota-limited; versioned normalization and failures are explicit (D11).
+It is the browser's document store and a desktop recovery copy, not a filesystem grant.
 
 ## D3 — CodeMirror 6 as the editor
 
@@ -34,8 +33,9 @@ numbers, folding, bracket matching, Markdown syntax and undo.
 changes, while a compartment applies font, wrapping, gutter and resolved-theme settings
 without discarding selection or undo. External content replacements reset the editor state
 and undo history without emitting a user edit. Workspace replacement/reset uses a non-persisted
-revision to invalidate history even when the path and content are identical. File switches
-still recreate the view (see K13). Monaco was rejected as too heavy for a Tauri bundle.
+revision to invalidate history even when the path and content are identical. Per-file state
+and scroll snapshots survive switches and renames; runtime identities prevent history reuse
+after deletion/recreation. Monaco was rejected as too heavy for a Tauri bundle.
 
 ## D4 — react-markdown pipeline with sanitisation
 
@@ -85,16 +85,15 @@ See [modernization.md](./modernization.md) for alternatives/sources and
 
 ## D10 — Projects are a folder with `project.json`, zipped for the browser
 
-**Context:** documents only live in `localStorage` (K1), so moving work between machines or
-into git meant copy-pasting files.
+**Context:** moving browser-local documents between machines or into git needs an interchange
+format independent of the application's persistence mechanism.
 **Decision:** a project is `project.json` + `docs/**/*.md`. The metadata file holds the schema
 version, project name, ordered file list, `selectedPath` and editor settings; contents stay in
 the Markdown files, so the folder is readable and diffable without Docin. The web build
 downloads that layout as a `.zip` (`fflate`) and uses the File System Access API for direct
 folder writes where available; import accepts either a folder or a zip, replacing the
-workspace or merging into it. Tauri will reuse the same format with native folder access.
-**Consequences:** one format, two transports, and no new persistence model — import/export is
-the interchange layer, not a replacement for K1. Anything added to the format must bump
+workspace or merging into it. Tauri uses the same format with native folder access.
+**Consequences:** one format, browser and native transports. Anything added to the format must bump
 `schemaVersion` and be handled by `parseProject`. Paths are attacker-controlled on import, so
 validation lives in `lib/project/format.ts` and is covered by tests.
 
@@ -103,7 +102,7 @@ validation lives in `lib/project/format.ts` and is covered by tests.
 **Context:** `persist` wrote the whole workspace to `localStorage` on every keystroke,
 swallowed quota errors after logging them, and rehydrated whatever it found with no
 validation — so a malformed blob reset the app to the template documents without a word.
-Because of K1 this storage is the only copy of the user's work, which makes silent failure
+This can be the only copy of browser-local or unsaved recovery work, making silent failure
 the worst possible outcome.
 **Decision:** `src/lib/persistence/storage.ts` wraps `localStorage` as a Zustand
 `PersistStorage`. Writes coalesce into a 300 ms window and flush on
@@ -111,7 +110,7 @@ the worst possible outcome.
 succeed; an unreadable payload is parked under `docin-workspace.corrupt` instead of being
 overwritten; a `docin-workspace.recovery` copy is refreshed every 30 s and read when the
 primary copy cannot be parsed (which then repairs it). Failures publish through
-`lib/persistence/health.ts` into the `PersistenceNotice` banner. `version: 2` plus
+`lib/persistence/health.ts` into the `PersistenceNotice` banner. `version: 3` plus
 `normalizeWorkspace` bounds every field on read, including for payloads already at the
 current version.
 **Consequences:** typing no longer re-serializes the workspace per character, full or blocked
@@ -148,3 +147,22 @@ in the workspace store when the window is resized; the notice also explains the 
 **Consequences:** history keeps both lines and the WIP stays uncommitted (so it can still be
 split). Rebasing unpushed-but-shared work was rejected to avoid rewriting a branch that an
 external process had already reset once.
+
+## D13 — Explicit native roots and snapshot acknowledgements
+
+**Decision:** native folder pickers own capability-scoped sessions; frontend IPC passes only
+session tokens and relative project entries. Save/auto-save writes the full chosen snapshot.
+Browser storage remains recovery only on desktop, and the authoritative store in the web app.
+**Consequences:** reopening a root is explicit each session. Baseline conflicts and IO errors
+keep edits dirty; Save/Discard/Cancel guards navigation. Per-file acknowledgement cannot
+clear newer edits, pending deletions or a replacement workspace. Atomic file replacement is
+not an external-editor transaction lock; concurrent-writer races remain possible.
+
+## D14 — Versioned offline shell, explicit activation
+
+**Decision:** precache versioned build assets, not user documents; serve matching cached HTML
+and scripts. Never reload just because an update was discovered. Flush browser persistence
+and require a single remaining Docin tab before activation.
+**Consequences:** offline reload works after the first complete online install. Updates reset
+session-only undo history only after consent. Native apps use their bundled assets. Browser
+storage clearing still removes web documents; service-worker caching is not document backup.

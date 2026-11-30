@@ -5,41 +5,15 @@ Prioritised so the next session can start without re-triaging. IDs match
 leave it, and remove its `K<n>` reference from `known-issues.md` if the issue is closed. Do not
 let this file drift into fiction.
 
-## P0 — finish the pull and stabilize the baseline
+## P1 — release blockers requiring external validation
 
-- [ ] The mobile WIP is committed; delete the recovery branches `backup/pre-pull-7f31762`
-      and `backup/local-20261126-081101` and drop `stash@{0}` / `stash@{1}` once you are
-      confident nothing else is needed from them.
+- [ ] Provision the signing/notarization secrets documented in [releases.md](./releases.md)
+      and verify downloaded Windows/macOS signed installers (K26).
+- [ ] Prove synthetic legacy-profile migration on Windows, Linux and macOS before adopting
+      `io.github.thenewchicken55.docin` (K28). Keep the current identifier meanwhile.
 
-## P1 — obvious broken behavior
+## Future authoring work
 
-- [ ] Make folder import work where `webkitdirectory` is unsupported, or explain why it is
-      unavailable instead of showing a file picker (K20).
-- [ ] Project export/import in the desktop app: `tauri-plugin-dialog` folder picker plus
-      scoped `export_project` / `import_project` Rust commands, reusing `lib/project/format.ts`
-      and the D10 format. The web transport already ships.
-
-## P1 — decide the persistence story (K1)
-
-This is the largest product gap and blocks the "documentation IDE" promise.
-
-- [ ] Choose: Tauri-authoritative workspace (folder picker, read on boot, write on save,
-      watch for external changes) or browser-local storage (localStorage/IndexedDB) with the
-      documentation updated to say so.
-- [ ] If Tauri: add a folder picker, keep documents relative to the chosen root, validate
-      paths inside that root (K10), and keep a fallback for the web build.
-- [ ] If browser-local: migrate documents to IndexedDB (`idb` is already installed), add
-      export/import, and stop presenting `docs/` as a real folder.
-- [ ] Add a persistence round-trip test either way.
-
-## P2 — reference and authoring quality
-
-- [ ] Derive figure numbers from document captions instead of a module counter (K8).
-- [ ] Replace toolbar placeholder inserts with pickers over real headings/figures (K9).
-- [ ] Support multiple references per line in the linter (K16).
-- [ ] Per-file dirty/save state (K12).
-- [ ] Cache per-file editor state and scroll across file switches, invalidating it on file
-      mutations and project replacement (K13).
 - [ ] Outline panel: jump-to-heading and insert `[@sec:]` from a real heading
       (`SidebarTabs` already accepts `onInsertReference`, but `App.tsx` never passes it).
 - [ ] Composition: heading renumbering and reference rewriting, not just concatenation.
@@ -49,7 +23,7 @@ This is the largest product gap and blocks the "documentation IDE" promise.
 Dependencies exist, features do not:
 
 - [ ] `fuse.js` — fuzzy file search (⌘P) in the palette.
-- [ ] `idb` — see persistence above.
+- [ ] `idb` — evaluate only if browser quota/recovery needs justify another storage migration.
 - [ ] `@radix-ui/react-toast` — save/delete/error notifications.
 - [ ] `@radix-ui/react-tooltip` — toolbar and icon-button hints.
 - [ ] `react-syntax-highlighter` — evaluate against `rehype-highlight`; remove if redundant.
@@ -66,12 +40,3 @@ Dependencies exist, features do not:
       Git integration and publishing hooks. None of this exists yet; no code paths assume it.
 - [ ] Templates/snippets browser beyond the static `insertSnippet` strings.
 - [ ] Settings surface for theme, font, auto-save (currently only menu/status-bar toggles).
-
-## Docs housekeeping
-
-- [ ] Move `plan.md` and `IMPLEMENTATION_PLAN.md` into `docs/history/` or delete them — they
-      describe the pre-migration app and mislead new contributors.
-- [ ] Closing an issue means deleting it from [known-issues.md](./known-issues.md) and this file,
-      and removing its `K<n>` references — see [conventions.md](./conventions.md).
-- [ ] If a convention changes (new CSS variable set, new store slice, new test helper),
-      update [conventions.md](./conventions.md) in the same PR.

@@ -11,6 +11,10 @@ test.describe('command palette', () => {
     await expect(page.locator('[role="dialog"]')).toBeVisible();
     await expect(page.locator('[cmdk-input]')).toBeVisible();
 
+    await page.keyboard.press('Control+Shift+P');
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+P');
+    await expect(page.locator('[role="dialog"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
   });

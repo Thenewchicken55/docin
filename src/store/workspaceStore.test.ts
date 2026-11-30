@@ -6,6 +6,32 @@ beforeEach(() => {
 });
 
 describe('workspaceStore', () => {
+  it('marks only the requested file saved without clearing another file', () => {
+    const [first, second] = useWorkspaceStore.getState().files;
+    useWorkspaceStore.getState().updateFileContent(first.path, '# First edit');
+    useWorkspaceStore.getState().updateFileContent(second.path, '# Second edit');
+    useWorkspaceStore.getState().setSelectedPath(second.path);
+    useWorkspaceStore.getState().markSaved();
+    const state = useWorkspaceStore.getState();
+    expect(state.dirtyPaths).toEqual([first.path]);
+    expect(state.isDirty).toBe(true);
+    expect(state.savedAtByPath[second.path]).toBeGreaterThan(0);
+    expect(state.savedAtByPath[first.path]).toBeUndefined();
+  });
+
+  it('does not acknowledge edits or deletions that arrived during a save', () => {
+    const before = useWorkspaceStore.getState();
+    const [first, second] = before.files;
+    before.updateFileContent(first.path, '# Snapshot');
+    const snapshot = useWorkspaceStore.getState().files;
+    before.updateFileContent(first.path, '# Newer edit');
+    before.deleteFile(second.path);
+    before.acknowledgeSaved(snapshot);
+    expect(useWorkspaceStore.getState().dirtyPaths).toEqual([first.path]);
+    expect(useWorkspaceStore.getState().pendingDeletions).toEqual([second.path]);
+    expect(useWorkspaceStore.getState().isDirty).toBe(true);
+  });
+
   it('has initial state with starter files', () => {
     const state = useWorkspaceStore.getState();
     expect(state.files.length).toBeGreaterThan(0);

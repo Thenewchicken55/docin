@@ -4,6 +4,10 @@ export type Heading = {
   slug: string;
 };
 
+export function headingSlug(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
+}
+
 export function parseHeadings(markdown: string): Heading[] {
   return markdown
     .split(/\r?\n/)
@@ -16,11 +20,7 @@ export function parseHeadings(markdown: string): Heading[] {
 
       const level = match[1].length;
       const text = match[2].trim();
-      const slug = text
-        .toLowerCase()
-        .replace(/[^a-z0-9\s-]/g, '')
-        .trim()
-        .replace(/\s+/g, '-');
+      const slug = headingSlug(text);
 
       return { level, text, slug };
     })

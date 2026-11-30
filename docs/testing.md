@@ -16,10 +16,14 @@ bun run test:e2e
 built-in runner and fails in this project. If `bun run` itself is broken by the local Node
 install, call the Vitest binary directly as above.
 
-Migration validation (2026-11-30, Windows): 25 Vitest files / 163 tests and all 30 Chromium
-browser tests passed. Type checking uses `tsc -b` so the referenced projects are actually
-checked. Native NSIS and MSI installers were built locally; macOS/Linux builds still need
-execution on their GitHub runners.
+Type checking uses `tsc -b`, including separate DOM and service-worker projects so worker
+globals cannot pollute application/test types. Native NSIS/MSI bundles have been built on
+Windows; macOS/Linux installer trust and upgrade behavior still need platform validation.
+
+Windows validation on 2026-11-30: 265 unit/component tests in 29 files, 56 Chromium browser
+tests and 10 Rust tests pass. Unit coverage is 74.96% lines / 73.86% branches overall,
+including 98.36% editor lines, 97.77% store lines and 98.78% persistence lines. Real
+service-worker and native-IPC-fixture browser checks are additional to those coverage totals.
 
 ## Configuration
 
@@ -60,7 +64,8 @@ Store:
 
 | File | Covers |
 | --- | --- |
-| `src/store/workspaceStore.test.ts` | file CRUD, selection, composition, save flags |
+| `src/store/workspaceStore.test.ts` | file CRUD, composition, per-file dirty state, in-flight snapshot acknowledgement |
+| `src/lib/files/desktopWorkspace.test.ts` | picker cancellation, native write failures, stale revisions, empty folders, unlisted documents |
 
 Components:
 
@@ -74,7 +79,7 @@ Components:
 | `src/components/linting/LintPanel.test.tsx` | rendering of lint errors |
 | `src/components/modal/CompositionModal.test.tsx` | composition output |
 | `src/components/modal/ProjectModal.test.tsx` | real zip export/import round-trip, replace vs merge, error alerts |
-| `src/components/editor/MarkdownEditor.test.tsx` | editor mount, mode toggle |
+| `src/components/editor/MarkdownEditor.test.tsx` | independent histories/selections, rename routing, delete/recreate, replacement invalidation, settings |
 
 ### E2E (real browser)
 
@@ -90,6 +95,10 @@ dialog that renders underneath its overlay.
 | `e2e/project.spec.ts` | zip download name, import replace/merge, bad zip, schema refusal |
 | `e2e/mobile.spec.ts` | unsupported-screen notice, shortcut gating, 768x600 boundaries, document preservation on resize |
 | `e2e/responsive.spec.ts` | tablet touch targets, long filenames, visible keyboard actions, bounded 4K panes, resizing, favicon |
+| `e2e/offline.spec.ts` | real offline reload, persisted drafts, deferred updates, multi-tab refusal, failed-storage activation guard |
+| `e2e/authoring.spec.ts` | real heading/figure choices, figure validation and anchors, dialog cancel paths |
+| `e2e/editor-state.spec.ts` | independent undo and actual scroll restoration across file switches |
+| `e2e/native-workspace.spec.ts` | native IPC fixture under production CSP, folder confirmation and failed saves; not a native picker integration test |
 
 `e2e/helpers.ts` holds `expectDialogOnTop` — every dialog assertion checks that the box is
 fully on screen, centered on both axes, the topmost element at its center, and painted above
@@ -133,7 +142,12 @@ it('closes the menu on Escape', async () => {
 - Persistence is covered for coalesced writes, quota failures, unreadable payloads and the
   recovery copy (`lib/persistence/storage.test.ts`, `lib/persistence/migrateWorkspace.test.ts`,
   `store/persistence.test.ts`). Nothing drives a genuine quota exhaustion in a browser yet.
-- No Tauri command tests; `src/lib/files/tauri.ts` is untested and currently unused.
+- Ten Rust tests cover scoped folder IO, stale sessions, external edits, deletion and path/symlink
+  protections. Run `cargo test --manifest-path src-tauri/Cargo.toml --locked`; Windows symlink
+  cases depend on OS privilege. Native picker/installer behavior still needs platform checks.
+- Service-worker/update behavior is exercised in real Chromium, not counted as jsdom coverage.
+  Coverage reports also include unused legacy components and subprocess-only release tooling;
+  do not exclude them just to inflate the percentage.
 - E2E covers keyboard resizing but not pointer dragging, the outline panel, or keyboard navigation
   inside menus. Add cases there before trusting those paths.
 - CI runs `bun run test`; if the suite suddenly fails only on CI with DOM errors, someone

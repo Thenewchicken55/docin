@@ -43,9 +43,11 @@ then fix the doc.
   sidebar tab) stays in `useState` inside the owning component.
 - Store actions are verbs and fully own their invariants: `addFile` sets `selectedPath`,
   `deleteFile` reselects, `updateFileContent` sets `isDirty`.
-- Persisted shape changes need care: persistence uses the default shallow merge with no
-  `version`/`migrate`. If you rename or restructure a persisted key, add a `version` +
-  `migrate` to the `persist` options and document it here.
+- Persisted shape changes require a schema bump and normalization in
+  `lib/persistence/migrateWorkspace.ts` (currently version 3). Runtime file identities,
+  native session tokens and editor histories must not be persisted.
+- Save through `lib/files/desktopWorkspace.ts`; never clear dirty flags after a failed IO
+  operation or acknowledge edits newer than the saved snapshot.
 - Do not write to `localStorage` directly; go through the store.
 - Derived data is computed in render or `useMemo`; duplicate state is a bug.
 

@@ -17,13 +17,15 @@ import {
   readProjectZip,
   writeProjectToFolder,
 } from '../../lib/project/webTransfer';
+import { isDesktop, readNativeProjectFolder } from '../../lib/files/desktopWorkspace';
 
 type ProjectModalProps = {
   mode: 'export' | 'import';
   onClose: () => void;
+  onBeforeReplace?: () => Promise<boolean>;
 };
 
-export function ProjectModal({ mode, onClose }: ProjectModalProps) {
+export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalProps) {
   const files = useWorkspaceStore((s) => s.files);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
   const projectName = useWorkspaceStore((s) => s.projectName);
@@ -45,6 +47,7 @@ export function ProjectModal({ mode, onClose }: ProjectModalProps) {
   const [busy, setBusy] = useState(false);
   const zipInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const folderSupported = isDesktop() || 'webkitdirectory' in document.createElement('input');
 
   useEffect(() => {
     folderInputRef.current?.setAttribute('webkitdirectory', '');
@@ -96,11 +99,13 @@ export function ProjectModal({ mode, onClose }: ProjectModalProps) {
     }
   };
 
-  const acceptEntries = async (entries: Promise<ProjectFileEntry[]>) => {
+  const acceptEntries = async (entries: Promise<ProjectFileEntry[] | null>) => {
     setBusy(true);
     setError(null);
     try {
-      setPreview(parseProject(await entries));
+      const selectedEntries = await entries;
+      if (selectedEntries === null) return;
+      setPreview(parseProject(selectedEntries));
     } catch (err) {
       setPreview(null);
       setError(
@@ -125,9 +130,10 @@ export function ProjectModal({ mode, onClose }: ProjectModalProps) {
     if (chosen && chosen.length > 0) void acceptEntries(readProjectFolder(chosen));
   };
 
-  const handleImport = () => {
+  const handleImport = async () => {
     if (!preview) return;
     if (importMode === 'replace') {
+      if (onBeforeReplace && !await onBeforeReplace()) return;
       replaceWorkspace(preview.files, preview.selectedPath, preview.name);
     } else {
       mergeWorkspace(preview.files);
@@ -177,8 +183,14 @@ export function ProjectModal({ mode, onClose }: ProjectModalProps) {
               <div className="project-actions">
                 <button
                   className="secondary-button"
-                  onClick={() => folderInputRef.current?.click()}
-                  disabled={busy}
+                  onClick={() => {
+                    if (isDesktop()) {
+                      void acceptEntries(readNativeProjectFolder());
+                    } else {
+                      folderInputRef.current?.click();
+                    }
+                  }}
+                  disabled={busy || !folderSupported}
                 >
                   Choose folder...
                 </button>
@@ -203,6 +215,7 @@ export function ProjectModal({ mode, onClose }: ProjectModalProps) {
                   onChange={handleFolderChange}
                 />
               </div>
+              {!folderSupported && <p className="project-description">Folder import is unavailable in this browser. Choose a project ZIP instead.</p>}
 
               {preview && (
                 <>

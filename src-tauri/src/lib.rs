@@ -1,6 +1,100 @@
+mod workspace;
+
+use std::sync::{Arc, Mutex};
+use tauri_plugin_dialog::DialogExt;
+use workspace::{NativeWorkspace, ProjectFileEntry, Session};
+
+#[derive(Default)]
+struct WorkspaceState(Arc<Mutex<Option<Session>>>);
+
+fn main_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+  if window.label() != "main" {
+    return Err("Workspace commands are only available to the main window".into());
+  }
+  Ok(())
+}
+
+#[tauri::command]
+async fn open_workspace_folder(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+) -> Result<Option<NativeWorkspace>, String> {
+  main_window(&window)?;
+  let state = state.0.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let Some(folder) = window.dialog().file().blocking_pick_folder() else {
+      return Ok(None);
+    };
+    let path = folder.into_path().map_err(|e| e.to_string())?;
+    let (session, workspace) = Session::open(&path)?;
+    *state.lock().map_err(|e| e.to_string())? = Some(session);
+    Ok(Some(workspace))
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn create_workspace_folder(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+  entries: Vec<ProjectFileEntry>,
+) -> Result<Option<NativeWorkspace>, String> {
+  main_window(&window)?;
+  let state = state.0.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let Some(folder) = window.dialog().file().blocking_pick_folder() else {
+      return Ok(None);
+    };
+    let path = folder.into_path().map_err(|e| e.to_string())?;
+    let (session, workspace) = Session::create(&path, entries)?;
+    *state.lock().map_err(|e| e.to_string())? = Some(session);
+    Ok(Some(workspace))
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_workspace(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+  token: String,
+  entries: Vec<ProjectFileEntry>,
+) -> Result<(), String> {
+  main_window(&window)?;
+  let state = state.0.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let mut guard = state.lock().map_err(|e| e.to_string())?;
+    let session = guard.as_mut().ok_or("No folder is open")?;
+    session.save_with_token(&token, entries)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn import_project_folder(
+  window: tauri::WebviewWindow,
+) -> Result<Option<Vec<ProjectFileEntry>>, String> {
+  main_window(&window)?;
+  tauri::async_runtime::spawn_blocking(move || {
+    let Some(folder) = window.dialog().file().blocking_pick_folder() else {
+      return Ok(None);
+    };
+    let path = folder.into_path().map_err(|e| e.to_string())?;
+    let (_, workspace) = Session::open(&path)?;
+    Ok(Some(workspace.entries))
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .manage(WorkspaceState::default())
+    .plugin(tauri_plugin_dialog::init())
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(
@@ -12,31 +106,11 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
-      create_file,
-      rename_file,
-      delete_file,
-      read_file
+      open_workspace_folder,
+      create_workspace_folder,
+      save_workspace,
+      import_project_folder
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
-}
-
-#[tauri::command]
-fn create_file(path: String, content: String) -> Result<(), String> {
-  std::fs::write(&path, content).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn rename_file(old_path: String, new_path: String) -> Result<(), String> {
-  std::fs::rename(&old_path, &new_path).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn delete_file(path: String) -> Result<(), String> {
-  std::fs::remove_file(&path).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn read_file(path: String) -> Result<String, String> {
-  std::fs::read_to_string(&path).map_err(|e| e.to_string())
 }

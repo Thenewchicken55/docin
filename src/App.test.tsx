@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { useWorkspaceStore } from './store/workspaceStore';
+import * as workspaceIO from './lib/files/desktopWorkspace';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -12,11 +13,66 @@ vi.mock('./hooks/useUnsupportedViewport', () => ({
   useUnsupportedViewport: () => false,
 }));
 
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ onCloseRequested: async () => () => {} }),
+}));
+
 beforeEach(() => {
+  vi.restoreAllMocks();
   useWorkspaceStore.getState().reset();
+  workspaceIO.useWorkspaceIO.setState({ session: null, busy: false, error: null });
 });
 
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
 describe('App', () => {
+  it('resumes auto-save after an occupied IO operation without retrying a reported error', async () => {
+    vi.useFakeTimers();
+    const save = vi.spyOn(workspaceIO, 'saveWorkspace').mockResolvedValue(true);
+    const path = useWorkspaceStore.getState().files[0].path;
+    useWorkspaceStore.getState().updateFileContent(path, '# Waiting to save');
+    workspaceIO.useWorkspaceIO.setState({ busy: true });
+    render(<App />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(save).not.toHaveBeenCalled();
+    act(() => workspaceIO.useWorkspaceIO.setState({ busy: false }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(save).toHaveBeenCalledOnce();
+    act(() => workspaceIO.useWorkspaceIO.setState({ error: 'External edits detected' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(4100); });
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('cancels a native folder switch without opening a picker or changing documents', async () => {
+    vi.spyOn(workspaceIO, 'isDesktop').mockReturnValue(true);
+    const open = vi.spyOn(workspaceIO, 'openDesktopWorkspace').mockResolvedValue(false);
+    const before = useWorkspaceStore.getState().files;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Open Workspace Folder...' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(open).not.toHaveBeenCalled();
+    expect(useWorkspaceStore.getState().files).toBe(before);
+  });
+
+  it('refuses a native folder switch when saving fails', async () => {
+    vi.spyOn(workspaceIO, 'isDesktop').mockReturnValue(true);
+    const open = vi.spyOn(workspaceIO, 'openDesktopWorkspace').mockResolvedValue(false);
+    vi.spyOn(workspaceIO, 'saveWorkspace').mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Open Workspace Folder...' }));
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('keeps a failed create open, then creates the corrected filename', async () => {
     const user = userEvent.setup();
     render(<App />);

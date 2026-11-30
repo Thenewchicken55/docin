@@ -2,10 +2,16 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "enables the default permissions",
+  "local": true,
   "windows": [
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:window:allow-destroy",
+    "allow-open-workspace-folder",
+    "allow-create-workspace-folder",
+    "allow-save-workspace",
+    "allow-import-project-folder"
   ]
 }

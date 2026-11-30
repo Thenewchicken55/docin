@@ -20,8 +20,27 @@ const valid = {
 };
 
 describe('normalizeWorkspace', () => {
+  it('restores per-file recovery status while filtering unknown paths and invalid timestamps', () => {
+    const state = normalizeWorkspace({
+      ...valid,
+      dirtyPaths: ['docs/a.md', 'docs/a.md', 'docs/missing.md', 1],
+      pendingDeletions: ['docs/deleted.md', 'docs/a.md', 1],
+      savedAtByPath: { 'docs/a.md': 123, 'docs/b.md': 'invalid', 'docs/missing.md': 456 },
+    });
+    expect(state.dirtyPaths).toEqual(['docs/a.md']);
+    expect(state.pendingDeletions).toEqual(['docs/deleted.md']);
+    expect(state.savedAtByPath).toEqual({ 'docs/a.md': 123 });
+    expect(state.isDirty).toBe(true);
+  });
+
   it('keeps a well-formed payload', () => {
-    expect(normalizeWorkspace(valid)).toEqual({ ...valid, isDirty: false });
+    expect(normalizeWorkspace(valid)).toEqual({
+      ...valid,
+      isDirty: false,
+      dirtyPaths: [],
+      pendingDeletions: [],
+      savedAtByPath: {},
+    });
   });
 
   it('returns an empty slice for anything that is not an object', () => {

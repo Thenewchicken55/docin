@@ -22,7 +22,7 @@ describe('useKeyboardShortcuts', () => {
     press('s', { ctrlKey: true });
 
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(useWorkspaceStore.getState().isDirty).toBe(false);
+    expect(useWorkspaceStore.getState().isDirty).toBe(true);
   });
 
   it('opens the palette on Ctrl+Shift+P, which reports an uppercase P', () => {

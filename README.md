@@ -15,8 +15,10 @@ Docin is a dedicated Markdown documentation IDE for building structured, maintai
 - **Collapsible toolbar** for inserting tables, code blocks, callouts, checklists, links, and diagrams
 - **Multi-file composition** with preview, copy, and download
 - **Keyboard shortcuts** throughout (`Cmd/Ctrl + S`, `Cmd/Ctrl + B`, `Cmd/Ctrl + 1/2/3`)
-- **Persistent state** via Zustand with localStorage
-- **Mobile preview** — read-only document browsing below 768px; editing remains desktop-only
+- **Native workspace folders** with real Save/auto-save, external-change checks, and browser-local recovery copies
+- **Per-file editing state** with dirty indicators, independent undo/selection/scroll, and safe workspace switching
+- **Offline web shell** after the first successful online load, with explicit save-before-update approval
+- **Tablet/desktop only** — requires at least 768x600 CSS pixels; mobile and smaller windows are unsupported
 
 ## Documentation
 
@@ -28,7 +30,7 @@ Maintainer and agent documentation lives in [`docs/`](./docs/README.md): archite
 
 1. Download the `.dmg` for **Apple Silicon (aarch64)** or **Intel (x64)** from [Releases](../../releases)
 2. Open the `.dmg` file and drag **Docin** to your Applications folder
-3. On first launch, right-click the app and select **Open** to bypass Gatekeeper (or go to System Settings > Privacy & Security > Open Anyway)
+3. Current unsigned/ad-hoc builds do not establish publisher trust. Follow your organisation's installation policy; see [signing status](./docs/releases.md).
 
 ### Windows
 
@@ -55,6 +57,8 @@ Ubuntu 22.04; AppImage is not a guarantee of compatibility with every distributi
 older glibc. Some systems require FUSE 2 to launch AppImages. Debian packages declare
 their runtime dependencies; development headers are only needed when building from source.
 See [desktop releases](./docs/releases.md) for Arch, Snap and Flatpak plans.
+Native folder dialogs also require a working `xdg-desktop-portal` and a backend suitable for
+the desktop environment (for example the GTK, GNOME or KDE backend).
 
 ### Web (PWA)
 
@@ -70,9 +74,19 @@ Docin remains a web app. Supporting browsers can install it in a standalone wind
 3. Use your browser's install/add-to-dock option if offered; otherwise use the normal tab
 4. For remote hosting, serve over HTTPS
 
-The manifest does not provide offline support: no service worker caches the app shell.
-Documents are stored locally in the browser or desktop webview, not automatically in a
-filesystem folder. Export projects regularly.
+The production web build precaches its versioned application shell after a successful online
+visit. Updates wait for approval, flush browser storage before reloading, and refuse to
+interrupt another open Docin tab. Document contents are not stored in the service-worker cache.
+
+**Desktop:** use **File → Open Workspace Folder...**, or **Save** to create a new workspace.
+The selected folder's `project.json` and `docs/` files are authoritative; Save/auto-save writes
+the whole workspace there. Detected external changes block overwrites. Reopen the folder each
+session; the startup browser-local copy is recovery only, not a restored filesystem grant.
+Switching, replacing imports, and closing with unsaved changes offer Save/Discard/Cancel.
+
+**Web:** documents remain browser-local, with ZIP/folder import/export where supported.
+Clearing browser/site storage removes these copies; offline caching is not document backup.
+Export projects regularly. Undo history is session-only and resets on reload or replacement.
 
 ## Development
 
@@ -80,7 +94,7 @@ filesystem folder. Export projects regularly.
 
 - **Bun 1.4.5** — pinned in `.bun-version`; install via [bun.sh](https://bun.sh/)
 - **Node.js 24 LTS** (24.15+), or another version allowed by `package.json`
-- **Rust stable toolchain** — install via [rustup](https://rustup.rs/) (only needed for Tauri desktop builds)
+- **Rust stable toolchain** (1.90+) — install via [rustup](https://rustup.rs/) (only needed for desktop)
 
 Optionally run `mise install` using [`mise.toml`](./mise.toml) to select Node and Bun.
 Rust remains managed by rustup. See [tooling research](./docs/modernization.md).
@@ -141,7 +155,7 @@ Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and 
 
 | Shortcut | Action |
 |----------|--------|
-| `Cmd/Ctrl + S` | Save file |
+| `Cmd/Ctrl + S` | Save workspace |
 | `Cmd/Ctrl + Shift + P` | Open command palette |
 | `Cmd/Ctrl + B` | Toggle sidebar |
 | `Cmd/Ctrl + N` | New file |
@@ -257,7 +271,7 @@ ls src-tauri/target/release/bundle/
 
 Contributions are welcome! Here's how to get started:
 
-1. **Fork** the repository and create a feature branch from `main`
+1. **Fork** the repository and create a feature branch from `master`
 2. **Install** dependencies: `bun install`
 3. **Make** your changes following the existing code style
 4. **Run checks** before committing:
@@ -277,4 +291,4 @@ Contributions are welcome! Here's how to get started:
 
 ## License
 
-MIT
+[MIT](./LICENSE), copyright 2026 Elia Albaba.

@@ -7,12 +7,16 @@ const themeOrder: Theme[] = ['dark', 'light', 'auto'];
 export function StatusBar() {
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
-  const isDirty = useWorkspaceStore((s) => s.isDirty);
-  const lastSaved = useWorkspaceStore((s) => s.lastSaved);
+  const dirtyPaths = useWorkspaceStore((s) => s.dirtyPaths);
+  const pendingDeletions = useWorkspaceStore((s) => s.pendingDeletions);
+  const savedAtByPath = useWorkspaceStore((s) => s.savedAtByPath);
   const files = useWorkspaceStore((s) => s.files);
   const theme = useWorkspaceStore((s) => s.theme);
   const setTheme = useWorkspaceStore((s) => s.setTheme);
   const selectedFile = files.find((f) => f.path === selectedPath);
+  const isDirty = selectedPath !== null && dirtyPaths.includes(selectedPath);
+  const lastSaved = selectedPath ? savedAtByPath[selectedPath] : undefined;
+  const otherDirtyCount = dirtyPaths.filter(path => path !== selectedPath).length;
 
   const wordCount = selectedFile
     ? selectedFile.content.split(/\s+/).filter(Boolean).length
@@ -59,6 +63,12 @@ export function StatusBar() {
         <span className={`status-item ${isDirty ? 'status-dirty' : 'status-saved'}`}>
           {savedText}
         </span>
+        {otherDirtyCount > 0 && (
+          <span className="status-item status-dirty">{otherDirtyCount} other unsaved</span>
+        )}
+        {pendingDeletions.length > 0 && (
+          <span className="status-item status-dirty">{pendingDeletions.length} pending removals</span>
+        )}
         <span className="status-item status-separator">|</span>
         <span className="status-item">Markdown</span>
       </div>

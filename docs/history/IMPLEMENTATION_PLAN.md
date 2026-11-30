@@ -1,6 +1,7 @@
 # Docin - Detailed Implementation Plan
 
-> **Status**: Planning Phase
+> **Archived historical plan.** This describes an earlier app, not current implementation.
+> Use the [maintainer documentation](../README.md) for current behavior and open work.
 > **Goal**: Transform Docin from a basic markdown editor into a full-featured documentation IDE with native app installation, CI/CD, and comprehensive testing.
 
 ---

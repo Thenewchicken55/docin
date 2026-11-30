@@ -1,8 +1,8 @@
 # Desktop releases
 
 Docin keeps one React web app and packages it with Tauri 2. The same `dist/` output can
-still be hosted as a website. Native packaging does not change persistence: documents
-remain in webview-local storage unless exported.
+still be hosted as a website. Desktop workspaces now use explicitly selected native folders;
+webview-local storage is a recovery copy, not an automatically restored filesystem grant.
 
 ## Outputs
 
@@ -74,25 +74,64 @@ assets together and run `sha256sum -c SHA256SUMS.txt` (Linux) or
 
 ## Signing and updates
 
-Current Windows builds are unsigned; SmartScreen warnings are expected. macOS defaults to
-ad-hoc signing (`signingIdentity: "-"`) to avoid a completely unsigned Apple Silicon bundle.
+Default Windows builds are unsigned; SmartScreen warnings are expected. macOS unsigned builds
+default to ad-hoc signing (`signingIdentity: "-"`) to avoid a completely unsigned Apple Silicon bundle.
 Ad-hoc signing is not notarization or publisher verification; Gatekeeper can still block it.
 
-For trusted distribution, follow Tauri's
-[Windows signing](https://v2.tauri.app/distribute/sign/windows/) and
-[macOS signing/notarization](https://v2.tauri.app/distribute/sign/macos/) guides.
-Apple CI signing typically needs `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
-`APPLE_SIGNING_IDENTITY` and notarization credentials (Apple ID/app-specific password/team
-or App Store Connect API credentials). Windows requires a certificate/signing-service
-choice before configuring the signing command. Configure credentials as GitHub secrets,
-never in source. These credentials are not wired into this unsigned/ad-hoc workflow yet.
+The `Release` workflow's `workflow_dispatch` input supports `unsigned` (the default) and
+`signed`. Pushes of `v*` tags continue to build unsigned artifacts and create draft releases.
+To explicitly build signed Windows and notarized macOS installers, manually run the workflow
+against the intended version tag and choose `signed` (or run
+`gh workflow run release.yml --ref vX.Y.Z -f signing_mode=signed`). Signed mode requires all
+credentials before any platform build starts; if one is missing, preflight fails without
+producing or publishing a partial release. It creates a draft only after every platform
+succeeds. Linux packages remain unsigned in either mode, and neither unsigned nor ad-hoc
+artifacts should be described as trusted or publisher-verified. Signing also does not
+guarantee Windows SmartScreen reputation.
+
+Before enabling signed mode, configure these repository GitHub Actions secrets; do not put
+credential values in source or logs:
+
+| Secret | Contents |
+| --- | --- |
+| `WINDOWS_CERTIFICATE` | `certutil -encode` base64-encoded Authenticode `.pfx` certificate |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Export password for the `.pfx` |
+| `WINDOWS_CERTIFICATE_THUMBPRINT` | Certificate thumbprint, used by Tauri to select the imported certificate |
+| `APPLE_CERTIFICATE` | Base64-encoded Developer ID Application `.p12` certificate |
+| `APPLE_CERTIFICATE_PASSWORD` | Export password for the `.p12` |
+| `APPLE_SIGNING_IDENTITY` | Exact Developer ID Application identity name from the macOS keychain |
+| `KEYCHAIN_PASSWORD` | Password for the temporary CI keychain |
+| `APPLE_ID` | Apple Developer account email |
+| `APPLE_PASSWORD` | Apple app-specific password for notarization |
+| `APPLE_TEAM_ID` | Apple Developer Team ID |
+
+Use an Authenticode code-signing certificate and follow Tauri's [Windows signing
+guide](https://v2.tauri.app/distribute/sign/windows/). Windows certificate prices vary by
+provider and certificate type. macOS distribution requires a paid Apple Developer Program
+membership (currently US$99/year) and a Developer ID Application certificate; notarization
+is required for Developer ID distribution. Export certificates only for CI use and protect
+their passwords. Tauri's guides cover [macOS signing and notarization](https://v2.tauri.app/distribute/sign/macos/)
+and [GitHub Actions pipelines](https://v2.tauri.app/distribute/pipelines/github/).
+
+The workflow wiring is preparation only: trusted installer validation is **BLOCKED** until
+the maintainer provisions the real signing/notarization credentials and validates downloaded
+Windows and macOS installers. A stable bundle identifier has not been adopted: keep the
+current `com.docin.app` identifier until legacy WebView storage migration is verified, including
+metadata-free empty folders and all documents not represented in directory metadata.
 
 The Tauri updater is not configured. Do not confuse updater signatures with OS code signing.
 Adding it requires an updater key, endpoint, permissions, signed update assets and rollback
 testing; current users install a new version manually.
 
-Review the open desktop filesystem/CSP, signing and licensing issues in
+Review the remaining signing and application-identity blockers in
 [known-issues.md](./known-issues.md) before public distribution.
+
+Dependency audits run in CI. The Rust lockfile currently reports an unmaintained `chrono`
+transitive dependency (RUSTSEC-2026-0543), not a vulnerable advisory; no fixed upgrade exists.
+Track upstream before treating that warning as resolved. The web build overrides Workbox's
+`glob` to patched 14.x (which uses patched minimatch 11.x), retaining its `globSync` API.
+Remove that override once Workbox's declared dependency range incorporates the fixes; verify
+offline precache generation and the browser update tests whenever changing it.
 
 ## Optional distribution channels
 
@@ -100,7 +139,7 @@ Review the open desktop filesystem/CSP, signing and licensing issues in
 | --- | --- | --- |
 | Debian/Ubuntu | Current `.deb` release assets | Test clean installs/upgrades and runtime dependencies; an apt repository is separate work. |
 | Arch | Current AppImage; later an AUR `docin-bin` package | Maintainer-owned PKGBUILD, architecture-specific URLs/checksums, desktop/icon integration and clean-chroot testing. Do not claim an AUR package exists. |
-| Flatpak / Flathub | Prefer for a sandboxed multi-distribution store | Stable application ID, metainfo/screenshots/license, GNOME/WebKit runtime, minimal permissions and offline dependency sources. Existing Bun lockfiles need an explicit vendoring strategy; do not copy npm/yarn-only generator examples unchanged. |
+| Flatpak / Flathub | Prefer for a sandboxed multi-distribution store | Choose a stable application ID only after legacy WebView storage migration is verified; metainfo/screenshots/license, GNOME/WebKit runtime, minimal permissions and offline dependency sources are still needed. Existing Bun lockfiles need an explicit vendoring strategy; do not copy npm/yarn-only generator examples unchanged. |
 | Snap | Build with Snapcraft | Register name/account, choose supported base, add `snapcraft.yaml`, desktop integration and interfaces; test strict confinement and document-folder access before publishing. |
 | Windows winget / Store | Submit after trusted releases exist | Stable signed installers, publisher identity, manifests and upgrade testing. |
 | macOS Homebrew cask | Submit after stable notarized releases | Maintained URLs, hashes and architecture selection. |

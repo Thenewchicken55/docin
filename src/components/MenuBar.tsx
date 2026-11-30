@@ -3,6 +3,8 @@ import { useWorkspaceStore } from '../store/workspaceStore';
 
 type MenuBarProps = {
   onNewFile?: () => void;
+  onSave?: () => void;
+  onOpenFolder?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenCompose?: () => void;
   onToggleSidebar?: () => void;
@@ -14,6 +16,8 @@ type MenuBarProps = {
 
 export function MenuBar({
   onNewFile,
+  onSave,
+  onOpenFolder,
   onOpenCommandPalette,
   onOpenCompose,
   onToggleSidebar,
@@ -58,8 +62,9 @@ export function MenuBar({
       label: 'File',
       items: [
         { label: 'New File', shortcut: '\u2318N', action: () => { onNewFile?.(); close(); } },
+        ...(onOpenFolder ? [{ label: 'Open Workspace Folder...', action: () => { onOpenFolder(); close(); } }] : []),
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Save', shortcut: '\u2318S', action: () => { useWorkspaceStore.getState().markSaved(); close(); } },
+        { label: 'Save', shortcut: '\u2318S', action: () => { onSave?.(); close(); } },
         { label: 'Auto-Save', checked: autoSave, action: () => { toggleAutoSave(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
         { label: 'Import Project...', action: () => { onImportProject?.(); close(); } },

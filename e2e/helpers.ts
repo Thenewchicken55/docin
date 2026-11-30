@@ -39,7 +39,7 @@ export async function expectDialogOnTop(page: Page) {
   expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
   expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThanOrEqual(2);
 
-  const topmost = await page.evaluate(() => {
+  await expect.poll(() => page.evaluate(() => {
     const element = document.querySelector('[role="dialog"]');
     if (!element) return false;
     const rect = element.getBoundingClientRect();
@@ -48,8 +48,7 @@ export async function expectDialogOnTop(page: Page) {
       rect.y + rect.height / 2
     );
     return Boolean(hit && element.contains(hit));
-  });
-  expect(topmost, 'dialog is covered by another element').toBe(true);
+  }), { message: 'dialog is covered by another element' }).toBe(true);
 
   const stacking = await page.evaluate(() => {
     const content = document.querySelector('[role="dialog"]');

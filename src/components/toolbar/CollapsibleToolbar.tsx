@@ -12,30 +12,30 @@ import {
 } from 'lucide-react';
 import { insertSnippet } from '../../features/markdown/snippets';
 import {
-  createHeadingReference,
-  renderHeadingReference,
-} from '../../lib/refs/headingReferences';
-import {
-  createFigureReference,
-  renderFigureReference,
-} from '../../lib/refs/figureReferences';
-import { createImageEntry, renderImageEntry } from '../../lib/images/imageSupport';
+  ImageEntryDialog,
+  ReferencePickerDialog,
+} from './ToolbarDialogs';
+
+type ToolbarAction = {
+  label: string;
+  icon: React.ReactNode;
+  insert?: () => string;
+  reference?: 'heading' | 'figure';
+  image?: boolean;
+};
 
 type ToolbarSection = {
   id: string;
   title: string;
-  actions: {
-    label: string;
-    icon: React.ReactNode;
-    onClick: () => string;
-  }[];
+  actions: ToolbarAction[];
 };
 
 type CollapsibleToolbarProps = {
   onInsert: (value: string) => void;
+  markdown?: string;
 };
 
-export function CollapsibleToolbar({ onInsert }: CollapsibleToolbarProps) {
+export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolbarProps) {
   const [openSection, setOpenSection] = useState<string | null>(null);
 
   const sections: ToolbarSection[] = [
@@ -46,32 +46,32 @@ export function CollapsibleToolbar({ onInsert }: CollapsibleToolbarProps) {
         {
           label: 'Table',
           icon: <Table size={16} />,
-          onClick: () => insertSnippet('table'),
+          insert: () => insertSnippet('table'),
         },
         {
           label: 'Code Block',
           icon: <Code size={16} />,
-          onClick: () => insertSnippet('code'),
+          insert: () => insertSnippet('code'),
         },
         {
           label: 'Callout',
           icon: <AlertTriangle size={16} />,
-          onClick: () => insertSnippet('callout'),
+          insert: () => insertSnippet('callout'),
         },
         {
           label: 'Checklist',
           icon: <CheckSquare size={16} />,
-          onClick: () => insertSnippet('checklist'),
+          insert: () => insertSnippet('checklist'),
         },
         {
           label: 'Link',
           icon: <LinkIcon size={16} />,
-          onClick: () => insertSnippet('link'),
+          insert: () => insertSnippet('link'),
         },
         {
           label: 'Diagram',
           icon: <Plus size={16} />,
-          onClick: () => insertSnippet('diagram'),
+          insert: () => insertSnippet('diagram'),
         },
       ],
     },
@@ -82,18 +82,12 @@ export function CollapsibleToolbar({ onInsert }: CollapsibleToolbarProps) {
         {
           label: 'Heading Reference',
           icon: <Heading size={16} />,
-          onClick: () => {
-            const ref = createHeadingReference('intro', 'Introduction');
-            return renderHeadingReference(ref);
-          },
+          reference: 'heading',
         },
         {
           label: 'Figure Reference',
           icon: <FileText size={16} />,
-          onClick: () => {
-            const ref = createFigureReference(1, 'Figure 1');
-            return renderFigureReference(ref);
-          },
+          reference: 'figure',
         },
       ],
     },
@@ -104,10 +98,7 @@ export function CollapsibleToolbar({ onInsert }: CollapsibleToolbarProps) {
         {
           label: 'Insert Figure',
           icon: <ImageIcon size={16} />,
-          onClick: () => {
-            const image = createImageEntry('/assets/example.png', 'System architecture');
-            return renderImageEntry(image);
-          },
+          image: true,
         },
       ],
     },
@@ -117,9 +108,8 @@ export function CollapsibleToolbar({ onInsert }: CollapsibleToolbarProps) {
     setOpenSection(openSection === sectionId ? null : sectionId);
   };
 
-  const handleActionClick = (onClick: () => string) => {
-    const value = onClick();
-    onInsert(value);
+  const handleActionClick = (insert: () => string) => {
+    onInsert(insert());
     setOpenSection(null);
   };
 
@@ -138,14 +128,42 @@ export function CollapsibleToolbar({ onInsert }: CollapsibleToolbarProps) {
           {openSection === section.id && (
             <div className="section-actions">
               {section.actions.map((action, index) => (
-                <button
-                  key={index}
-                  className="action-button"
-                  onClick={() => handleActionClick(action.onClick)}
-                >
-                  <span className="action-icon">{action.icon}</span>
-                  {action.label}
-                </button>
+                action.reference ? (
+                  <ReferencePickerDialog
+                    key={index}
+                    kind={action.reference}
+                    markdown={markdown}
+                    onInsert={onInsert}
+                    trigger={(
+                      <button type="button" className="action-button">
+                        <span className="action-icon">{action.icon}</span>
+                        {action.label}
+                      </button>
+                    )}
+                  />
+                ) : action.image ? (
+                  <ImageEntryDialog
+                    key={index}
+                    markdown={markdown}
+                    onInsert={onInsert}
+                    trigger={(
+                      <button type="button" className="action-button">
+                        <span className="action-icon">{action.icon}</span>
+                        {action.label}
+                      </button>
+                    )}
+                  />
+                ) : (
+                  <button
+                    key={index}
+                    type="button"
+                    className="action-button"
+                    onClick={() => action.insert && handleActionClick(action.insert)}
+                  >
+                    <span className="action-icon">{action.icon}</span>
+                    {action.label}
+                  </button>
+                )
               ))}
             </div>
           )}

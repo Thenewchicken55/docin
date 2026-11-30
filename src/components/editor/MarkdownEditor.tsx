@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useEffect, useMemo, useState } from 'react';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { Compartment, EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
@@ -6,37 +6,19 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { defaultKeymap, indentWithTab, history, historyKeymap } from '@codemirror/commands';
 import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { CollapsibleToolbar } from '../toolbar/CollapsibleToolbar';
-import { MarkdownPreview } from '../../lib/markdown/renderer';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
+import { saveWorkspace } from '../../lib/files/desktopWorkspace';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
+
+const MarkdownPreview = lazy(() => import('../../lib/markdown/renderer').then(module => ({ default: module.MarkdownPreview })));
 
 type MarkdownEditorProps = {
   file: DocumentFile | null;
 };
 
-function createExtensions(
-  path: string,
-  updateFileContent: (path: string, content: string) => void,
-  markSaved: () => void,
-) {
-  const updateListener = EditorView.updateListener.of((update) => {
-    if (update.docChanged) {
-      updateFileContent(path, update.state.doc.toString());
-    }
-  });
-
-  const saveKeymap = keymap.of([
-    {
-      key: 'Mod-s',
-      run: () => {
-        markSaved();
-        return true;
-      },
-    },
-  ]);
-
+function createExtensions() {
   return [
     history(),
     drawSelection(),
@@ -45,8 +27,6 @@ function createExtensions(
     foldGutter(),
     markdown(),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-    saveKeymap,
-    updateListener,
   ];
 }
 
@@ -75,38 +55,63 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const showLineNumbers = useWorkspaceStore((s) => s.showLineNumbers);
   const fontSize = useWorkspaceStore((s) => s.fontSize);
   const wordWrap = useWorkspaceStore((s) => s.wordWrap);
-  const markSaved = useWorkspaceStore((s) => s.markSaved);
   const resolvedTheme = useResolvedTheme();
   const workspaceRevision = useWorkspaceStore((s) => s.workspaceRevision);
+  const fileIds = useWorkspaceStore((s) => s.fileIds);
+  const files = useWorkspaceStore((s) => s.files);
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [configuration] = useState(() => new Compartment());
+  const [extensions] = useState(createExtensions);
+  const cacheRef = useRef({
+    revision: workspaceRevision,
+    states: new Map<number | string, { state: EditorState; scroll: ReturnType<EditorView['scrollSnapshot']> }>(),
+  });
   const path = file?.path;
+  const identity = path === undefined ? undefined : fileIds[path] ?? path;
   const content = file?.content ?? '';
-  const extensions = useMemo(
-    () => createExtensions(path ?? '', updateFileContent, markSaved),
-    [path, updateFileContent, markSaved]
-  );
   const settings = useMemo(
-    () => createSettings(fontSize, showLineNumbers, wordWrap, resolvedTheme === 'dark'),
-    [fontSize, showLineNumbers, wordWrap, resolvedTheme]
+    () => [
+      ...createSettings(fontSize, showLineNumbers, wordWrap, resolvedTheme === 'dark'),
+      EditorView.updateListener.of(update => {
+        if (update.docChanged && path) updateFileContent(path, update.state.doc.toString());
+      }),
+      keymap.of([{ key: 'Mod-s', run: () => { void saveWorkspace(); return true; } }]),
+    ],
+    [fontSize, showLineNumbers, wordWrap, resolvedTheme, path, updateFileContent]
   );
 
   useEffect(() => {
-    if (path === undefined || !editorContainerRef.current) return;
+    const cache = cacheRef.current;
+    const identities = new Set<number | string>(files.map(file => fileIds[file.path] ?? file.path));
+    for (const key of cache.states.keys()) {
+      if (!identities.has(key)) cache.states.delete(key);
+    }
+  }, [files, fileIds]);
+
+  useEffect(() => {
+    if (identity === undefined || !editorContainerRef.current) return;
+    const cache = cacheRef.current;
+    if (cache.revision !== workspaceRevision) {
+      cache.states.clear();
+      cache.revision = workspaceRevision;
+    }
+    const cached = cache.states.get(identity);
 
     const view = new EditorView({
-      state: EditorState.create({ extensions: [extensions, configuration.of([])] }),
+      state: cached?.state ?? EditorState.create({ extensions: [extensions, configuration.of([])] }),
+      scrollTo: cached?.scroll,
       parent: editorContainerRef.current,
     });
     viewRef.current = view;
 
     return () => {
+      cache.states.set(identity, { state: view.state, scroll: view.scrollSnapshot() });
       view.destroy();
       viewRef.current = null;
     };
-  }, [path, extensions, configuration, workspaceRevision]);
+  }, [identity, extensions, configuration, workspaceRevision]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -129,7 +134,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
       if (view) {
         const pos = view.state.selection.main.head;
         view.dispatch({
-          changes: { from: pos, insert: '\n\n' + value },
+          changes: { from: pos, insert: '\n\n' + value + '\n\n' },
           selection: { anchor: pos + value.length + 2 },
         });
         view.focus();
@@ -151,7 +156,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   return (
     <div className="editor-card ide-editor">
       <div className="editor-toolbar">
-        <CollapsibleToolbar onInsert={handleInsert} />
+        <CollapsibleToolbar markdown={content} onInsert={handleInsert} />
         <div className="editor-mode-toggle">
           <button
             className={clsx('mode-btn', editorMode === 'edit' && 'active')}
@@ -184,7 +189,9 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
 
         {(editorMode === 'preview' || editorMode === 'split') && (
           <div className="editor-panel editor-preview-panel">
-            <MarkdownPreview content={content} className="preview-content" />
+            <Suspense fallback={<p role="status">Loading preview...</p>}>
+              <MarkdownPreview content={content} className="preview-content" />
+            </Suspense>
           </div>
         )}
       </div>
