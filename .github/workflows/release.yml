@@ -4,115 +4,186 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_NET_GIT_FETCH_WITH_CLI: true
 
 jobs:
-  release:
-    permissions:
-      contents: write
+  verify:
+    name: Verify release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check release versions
+        if: github.event_name == 'push'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bun run check:release "$RELEASE_TAG"
+
+      - name: Type check, lint and test
+        run: |
+          bun run type-check
+          bun run lint
+          bun run test
+
+      - name: Install Playwright browser
+        run: bunx playwright install --with-deps chromium
+
+      - name: Build web app and run browser tests
+        run: bun run test:e2e
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-web-build
+          path: dist/
+          if-no-files-found: error
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  build:
+    name: Build ${{ matrix.label }}
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            label: macOS
-            args: --target aarch64-apple-darwin
-          - platform: macos-latest
-            label: macOS (Intel)
-            args: --target x86_64-apple-darwin
-          - platform: ubuntu-22.04
-            label: Linux (x86_64)
-            args: --target x86_64-unknown-linux-gnu
-          - platform: ubuntu-22.04
-            label: Linux (aarch64)
-            args: --target aarch64-unknown-linux-gnu
           - platform: windows-latest
-            label: Windows
-            args: --target x86_64-pc-windows-msvc
+            label: windows-x64
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - platform: macos-latest
+            label: macos-arm64
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - platform: macos-latest
+            label: macos-x64
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - platform: ubuntu-22.04
+            label: linux-x64
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+          - platform: ubuntu-22.04-arm
+            label: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            bundles: deb,appimage
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
+          node-version-file: .node-version
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: >-
-            ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-            ${{ matrix.platform == 'ubuntu-22.04' && 'aarch64-unknown-linux-gnu' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.target }}
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Docin ${{ github.ref_name }}
-          releaseDraft: true
-          args: ${{ matrix.args }}
+          tauriScript: bun run tauri
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
 
-      - name: Upload artifacts
+      - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
           name: docin-${{ matrix.label }}
+          if-no-files-found: error
           path: |
-            src-tauri/target/release/bundle/**/*.dmg
-            src-tauri/target/release/bundle/**/*.app.tar.gz
-            src-tauri/target/release/bundle/**/*.msi
-            src-tauri/target/release/bundle/**/*.exe
-            src-tauri/target/release/bundle/**/*.deb
-            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.AppImage
 
-  changelog:
-    name: Publish Release
-    needs: release
+  release:
+    name: Create draft GitHub release
+    if: github.event_name == 'push'
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Generate changelog
-        id: changelog
-        run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          if [ -n "$PREV_TAG" ]; then
-            CHANGES=$(git log ${PREV_TAG}..HEAD --pretty=format:"- %s (%h)")
-          else
-            CHANGES=$(git log --pretty=format:"- %s (%h)")
-          fi
-          echo "changes<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGES" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-
-      - name: Update release draft
-        uses: softprops/action-gh-release@v2
+      - name: Download installers
+        uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Docin ${{ github.ref_name }}
-          body: |
-            ## Changes
+          pattern: docin-*
+          path: installers
+          merge-multiple: true
 
-            ${{ steps.changelog.outputs.changes }}
-          draft: true
-          prerelease: false
+      - name: Create checksums and draft release
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z |
+            while IFS= read -r -d '' asset; do
+              (cd "$(dirname "$asset")" && sha256sum "$(basename "$asset")")
+            done > SHA256SUMS.txt
+          mapfile -d '' -t assets < <(find . -type f -print0)
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" "${assets[@]}" \
+            --verify-tag --draft --generate-notes \
+            --title "Docin $RELEASE_TAG" "${flags[@]}"

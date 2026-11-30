@@ -5,10 +5,24 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
-    environment: 'jsdom',
-    setupFiles: ['src/test-setup.ts'],
-    css: true,
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    projects: [
+      {
+        test: {
+          name: 'app',
+          environment: 'jsdom',
+          setupFiles: ['src/test-setup.ts'],
+          css: true,
+          include: ['src/**/*.{test,spec}.{ts,tsx}'],
+        },
+      },
+      {
+        test: {
+          name: 'tooling',
+          environment: 'node',
+          include: ['scripts/**/*.test.ts'],
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

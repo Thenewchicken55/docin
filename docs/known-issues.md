@@ -1,6 +1,6 @@
 # Known issues
 
-Verified against the code on 2026-11-26. Severity reflects user impact, not effort.
+Code-inspected on 2026-11-30. Severity reflects user impact, not effort.
 
 **Open issues only.** When one of these is fixed, delete its entry and every reference to it —
 no "fixed" markers, no tombstones. IDs are permanent identifiers: gaps mean "fixed and
@@ -25,6 +25,14 @@ removed", so do not renumber. See the Documentation section of
 | K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
 | K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
 | K20 | Medium | Import | Folder import relies on `webkitdirectory`, so in a webview without it the dialog only offers a file picker |
+| K21 | High | Editor | Returning from preview can leave the source editor empty; imports at the same path can leave stale editor content |
+| K22 | High | State | File creation/rename allows duplicate paths; rename/delete leaves composition paths stale |
+| K23 | Low | Theme | Auto theme does not follow operating-system changes while the app stays open |
+| K24 | Medium | Performance | Editor and highlighting ship together in a large initial JavaScript chunk |
+| K25 | Medium | Web | The web manifest does not make the application available offline |
+| K26 | Medium | Distribution | Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized |
+| K27 | Low | Licensing | README and crate declare MIT but no license file is present |
+| K28 | Low | Desktop identity | The application identifier ends in `.app`, triggering a Tauri packaging warning |
 
 ---
 
@@ -140,8 +148,6 @@ references only reports the first. Use `matchAll` if multi-reference lines matte
 
 ## K17 — Stale documentation
 
-- Root `README.md` says mobile is blocked ("desktop-only, min 768px"); the WIP replaces that
-  with a preview-only mobile workspace.
 - `plan.md` is a pasted assistant transcript, and `IMPLEMENTATION_PLAN.md` describes the
   pre-Zustand/pre-CodeMirror state ("no global state manager", files that already exist).
   Archive both (for example `docs/history/`) or delete them; keep this folder as the accurate
@@ -163,3 +169,73 @@ commands. Never treat a single picked file as a project.
 `src-tauri/tauri.conf.json` sets `"security": { "csp": null }`. User Markdown is sanitised by
 `rehype-sanitize`, which limits the risk, but a restrictive CSP is still expected before
 distributing binaries. Note that the preview intentionally loads remote images/links.
+
+## K21 — CodeMirror lifecycle misses mode and replacement changes
+
+`MarkdownEditor.tsx` conditionally removes the source container in preview mode, but its
+mount effect does not depend on `editorMode`. Returning to edit/split with the same file
+creates a new empty container without mounting an editor into it. Starting the app in a
+persisted preview mode has the same problem. The effect also ignores replacement content:
+importing a project whose selected path matches the current file updates the store/preview
+but leaves the old CodeMirror document in place. Editing it can overwrite imported content.
+
+**Next step:** tie view creation/destruction to container availability, and synchronize
+external document replacements without echoing ordinary typing back into the editor.
+Cover both paths in browser tests; merely checking the active mode button misses this.
+
+## K22 — File identities and composition selection can diverge
+
+`workspaceStore.ts` builds `docs/${name}` in `addFile` and `renameFile` without checking for
+an existing path. Two documents can then share the same identity, so editing/deleting by
+path affects both. These actions also do not normalize names using the project format's
+path rules. Rename/delete does not update `compositionPaths`, so a renamed selected file
+can silently disappear from composed output.
+
+**Next step:** enforce unique, normalized paths at the store boundary, report conflicts in
+the calling dialog, and update composition selection atomically with file mutations.
+
+## K23 — Auto theme only resolves once
+
+`App.tsx` reads `matchMedia('(prefers-color-scheme: dark)').matches` in an effect depending
+only on the stored `theme`. Changing the OS appearance while `theme === 'auto'` does not
+re-run it. Subscribe to the media query's `change` event in auto mode and remove the listener
+when leaving auto mode or unmounting.
+
+## K24 — Large initial bundle
+
+The Vite 8 production build emits approximately 1.14 MB of minified JavaScript (378 KB gzip)
+in one entry chunk and reports its 500 KB warning. `App.tsx` statically imports the editor,
+dialogs and Markdown preview; syntax highlighting is included even for mobile preview.
+Measure cold start and lazy-load expensive optional surfaces before raising warning limits.
+Unused installed libraries are a separate dependency-maintenance cost; installed size does
+not prove that a library is shipped in the bundle.
+
+## K25 — No offline web app shell
+
+`public/manifest.json` provides install metadata, but there is no service worker or offline
+asset cache. Saved documents can remain in storage while the hosted application itself
+cannot load without a network connection. Browser install support also varies. A future
+`vite-plugin-pwa` integration needs an explicit update/reload policy so an update cannot
+discard unsaved edits; desktop installers already bundle the web assets.
+
+## K26 — Release signing is not production-ready
+
+The release matrix builds Windows installers without an Authenticode certificate, so
+SmartScreen warnings are expected. macOS uses the ad-hoc identity `-`, which is not an
+Apple Developer ID signature or notarization and does not establish publisher trust.
+No signing credentials are required to build draft artifacts, but this is not equivalent to
+a publicly trusted release. See [releases.md](./releases.md) before publishing.
+
+## K27 — Missing license text
+
+The README says MIT and `src-tauri/Cargo.toml` declares MIT, but no `LICENSE` file is tracked.
+The maintainer should confirm the copyright holder and add the actual license text before
+store submission or redistribution. Do not invent a copyright attribution.
+
+## K28 — Application identifier needs a deliberate migration
+
+Tauri warns that `com.docin.app` ends with `.app`, conflicting with the macOS bundle
+extension. It is intentionally unchanged here: the identifier also participates in
+application identity and data-directory selection. Pick an owned, stable reverse-domain
+identifier before store submission, and plan migration of existing desktop storage instead
+of renaming it casually and making documents appear lost.

@@ -15,6 +15,8 @@ Start here, then read only the doc that matches your task.
 | [known-issues.md](./known-issues.md) | avoid or fix the current rough edges and broken paths |
 | [todos.md](./todos.md) | pick up the next piece of work in priority order |
 | [decisions.md](./decisions.md) | understand why a library or approach was chosen |
+| [modernization.md](./modernization.md) | review tooling/library research and the Vite/Vitest migration |
+| [releases.md](./releases.md) | build installers, prepare a draft release, and plan store distribution |
 
 ## 60-second orientation
 
@@ -52,19 +54,12 @@ bun node_modules/vitest/vitest.mjs run
 If `bun run type-check` dies with a `libsimdjson` dyld error, the failure is in the local
 Homebrew Node install, not the code — see [development.md](./development.md#toolchain-quirks).
 
-## Repository state (as of 2026-11-26)
+## Repository branches
 
-This is transient state, but it is the state the next person will inherit:
-
-- `master` is 2 commits ahead of `origin/master` and **not pushed**:
-  `7f31762` (npm → bun migration) and `add6b9f` (merge of `origin/master`).
-- The working tree has uncommitted WIP: preview-only mobile workspace, `MenuBar readOnly`
-  mode, and the accompanying status-bar styles. `src/components/mobile/MobileBlocker.tsx`
-  is deleted in that WIP.
-- Safety nets from an interrupted pull (an external `git reset` happened mid-session):
-  branches `backup/pre-pull-7f31762` and `backup/local-20261126-081101`, plus stashes
-  `stash@{0}` and `stash@{1}`. Confirm the WIP is intact before dropping any of them.
-- Pushing, tagging, or releasing was never authorized. Ask before doing any of it.
+Check `git status --short --branch` and the remote's current default branch rather than
+relying on a historical working-tree snapshot. A local `main` branch does not rename the
+remote default branch. Never remove other contributors' branches/stashes or push, tag or
+publish without authorization.
 
 ## Ground rules for changes
 

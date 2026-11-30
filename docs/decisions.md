@@ -58,12 +58,28 @@ webview.
 ## D6 — Bun as the package manager and script runner
 
 **Context:** the project started on npm (`package-lock.json`) and migrated.
-**Decision:** `bun install`, `bun.lock` committed, `package-lock.json` deleted. Scripts still
+**Decision:** Bun 1.4.5 pinned in `.bun-version` and `packageManager`, `bun.lock` committed,
+`package-lock.json` deleted. Scripts still
 call standard binaries (`vite`, `tsc`, `eslint`, `vitest`) so they run under any runner.
 **Consequences:** fast installs and a single lockfile. Two traps: bare `bun test` selects Bun's
 test runner instead of Vitest, and `bun run <npm script>` shells out to the system `node`, so a
 broken Node install breaks type-check/build (symptoms and fix in
 `development.md`).
+
+## D12 — Modern build tooling, unchanged application framework
+
+**Context:** upstream already provides Bun and Tauri, but Vite 5/Vitest 2 were old, the
+standalone type-check command did not traverse project references, and the release matrix
+attempted Linux ARM cross-compilation without an ARM native toolchain.
+**Decision:** keep React/Radix/CodeMirror/Zustand and Bun; migrate Vite to 8, its React plugin
+to 6, Vitest/coverage to 5, and the Tauri crate/API to matching 2.13 minor ranges. Add optional
+mise setup, current Node LTS selection, committed Cargo.lock and locked builds.
+**Consequences:** no UI rewrite or persistence format change. Release jobs build installers
+with explicit targets, including a native Linux ARM runner; only a final job can create a
+draft release after every platform succeeds. Manual dispatch is build-only. Signing,
+notarization, native workspace access and store publishing remain separate decisions.
+See [modernization.md](./modernization.md) for alternatives/sources and
+[releases.md](./releases.md) for operating instructions.
 
 ## D10 — Projects are a folder with `project.json`, zipped for the browser
 

@@ -16,7 +16,7 @@ Docin is a dedicated Markdown documentation IDE for building structured, maintai
 - **Multi-file composition** with preview, copy, and download
 - **Keyboard shortcuts** throughout (`Cmd/Ctrl + S`, `Cmd/Ctrl + B`, `Cmd/Ctrl + 1/2/3`)
 - **Persistent state** via Zustand with localStorage
-- **Mobile blocking** — desktop-only experience (min 768px)
+- **Mobile preview** — read-only document browsing below 768px; editing remains desktop-only
 
 ## Documentation
 
@@ -26,7 +26,7 @@ Maintainer and agent documentation lives in [`docs/`](./docs/README.md): archite
 
 ### macOS
 
-1. Download the `.dmg` file from [Releases](../../releases)
+1. Download the `.dmg` for **Apple Silicon (aarch64)** or **Intel (x64)** from [Releases](../../releases)
 2. Open the `.dmg` file and drag **Docin** to your Applications folder
 3. On first launch, right-click the app and select **Open** to bypass Gatekeeper (or go to System Settings > Privacy & Security > Open Anyway)
 
@@ -44,25 +44,21 @@ sudo dpkg -i docin_0.1.0_amd64.deb
 sudo apt-get install -f  # resolve dependencies if needed
 ```
 
-**AppImage (any distro):**
+**AppImage (compatible Linux distributions, including Arch):**
 ```bash
 chmod +x docin_0.1.0_x86_64.AppImage
 ./docin_0.1.0_x86_64.AppImage
 ```
 
-**System requirements:**
-```
-libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-```
-
-Install on Debian/Ubuntu:
-```bash
-sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-```
+Choose the x86_64 or aarch64 download for your machine. Linux bundles are built on
+Ubuntu 22.04; AppImage is not a guarantee of compatibility with every distribution or
+older glibc. Some systems require FUSE 2 to launch AppImages. Debian packages declare
+their runtime dependencies; development headers are only needed when building from source.
+See [desktop releases](./docs/releases.md) for Arch, Snap and Flatpak plans.
 
 ### Web (PWA)
 
-Docin can be installed as a Progressive Web App in any modern browser:
+Docin remains a web app. Supporting browsers can install it in a standalone window:
 
 1. Build and serve the web version:
    ```bash
@@ -71,15 +67,23 @@ Docin can be installed as a Progressive Web App in any modern browser:
    bun run preview
    ```
 2. Open `http://localhost:4173` in Chrome, Edge, or Safari
-3. Click the **install icon** in the address bar (or use the browser menu: "Install Docin")
-4. The app will open in its own window, just like a native app
+3. Use your browser's install/add-to-dock option if offered; otherwise use the normal tab
+4. For remote hosting, serve over HTTPS
+
+The manifest does not provide offline support: no service worker caches the app shell.
+Documents are stored locally in the browser or desktop webview, not automatically in a
+filesystem folder. Export projects regularly.
 
 ## Development
 
 ### Prerequisites
 
-- **Bun** (latest) — install via [bun.sh](https://bun.sh/)
+- **Bun 1.4.5** — pinned in `.bun-version`; install via [bun.sh](https://bun.sh/)
+- **Node.js 24 LTS** (24.15+), or another version allowed by `package.json`
 - **Rust stable toolchain** — install via [rustup](https://rustup.rs/) (only needed for Tauri desktop builds)
+
+Optionally run `mise install` using [`mise.toml`](./mise.toml) to select Node and Bun.
+Rust remains managed by rustup. See [tooling research](./docs/modernization.md).
 
 **Platform-specific dependencies for Tauri:**
 
@@ -87,17 +91,17 @@ Docin can be installed as a Progressive Web App in any modern browser:
 |----------|-------------|
 | **macOS** | Xcode Command Line Tools (`xcode-select --install`) |
 | **Windows** | Microsoft Visual Studio C++ Build Tools |
-| **Linux** | `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf` |
+| **Linux (Debian/Ubuntu)** | `build-essential libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils` |
 
 ### Getting Started
 
 ```bash
 # Clone the repository
-git clone <repo-url>
-cd Docin.MD
+git clone https://github.com/Thenewchicken55/docin.git
+cd docin
 
 # Install dependencies
-bun install
+bun install --frozen-lockfile
 ```
 
 ### Web Development
@@ -131,6 +135,7 @@ Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and 
 | `bun run test:watch` | Run tests in watch mode |
 | `bun run test:coverage` | Run tests with coverage |
 | `bun run test:e2e` | Run Playwright E2E tests |
+| `bun run check:release v0.1.0` | Verify tag and frontend/native application versions agree |
 
 ## Keyboard Shortcuts
 
@@ -157,16 +162,22 @@ Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and 
 | **Desktop** | Tauri 2 |
 | **UI** | Radix UI, lucide-react icons |
 | **Command palette** | cmdk |
-| **Framework** | React 18 + TypeScript + Vite 5 |
+| **Framework** | React 18 + TypeScript + Vite 8 |
 | **Styling** | Custom CSS with CSS variables |
-| **Testing** | Vitest (unit) + Playwright (E2E) |
+| **Testing** | Vitest 5 (unit) + Playwright (E2E) |
 
 ## CI/CD
 
 GitHub Actions workflows are configured in `.github/workflows/`:
 
 - **`ci.yml`** — Runs on push/PR: type-check, lint, tests, web build, Tauri builds for macOS/Windows/Linux
-- **`release.yml`** — Creates draft GitHub releases with artifacts when a `v*` tag is pushed
+- **`release.yml`** — Validates a `v*` tag, runs checks and browser tests, then builds
+  Windows x64, macOS Intel/Apple Silicon, and Linux x64/ARM64 installers. Only after all
+  builds succeed does it create a draft GitHub release with checksums. Manual runs build
+  downloadable workflow artifacts without creating a release.
+
+See [release instructions](./docs/releases.md), including signing limitations. The workflow
+does not publish drafts automatically.
 
 ### Running CI Locally
 

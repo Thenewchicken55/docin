@@ -16,16 +16,18 @@ bun run test:e2e
 built-in runner and fails in this project. If `bun run` itself is broken by the local Node
 install, call the Vitest binary directly as above.
 
-Current status (2026-11-26): 20 test files / 127 tests, all passing via
-`bun node_modules/vitest/vitest.mjs run`; `tsc --noEmit` is clean. E2E was not run.
+Migration validation (2026-11-30, Windows): 25 Vitest files / 163 tests and all 30 Chromium
+browser tests passed. Type checking uses `tsc -b` so the referenced projects are actually
+checked. Native NSIS and MSI installers were built locally; macOS/Linux builds still need
+execution on their GitHub runners.
 
 ## Configuration
 
 `vitest.config.ts`:
 
-- `environment: 'jsdom'`, `globals: true`, `css: true`
-- `setupFiles: ['src/test-setup.ts']`
-- `include: ['src/**/*.{test,spec}.{ts,tsx}']`
+- Vitest 5 projects inherit root globals and the React plugin
+- `app`: jsdom, CSS enabled, `src/test-setup.ts`, `src/**/*.{test,spec}.{ts,tsx}`
+- `tooling`: Node environment, `scripts/**/*.test.ts`, without browser-only setup
 - coverage provider `v8`, reporters `text`, `json`, `html`
 
 `src/test-setup.ts` polyfills what jsdom lacks and the libraries need:
@@ -52,6 +54,7 @@ Unit tests (pure functions):
 | `src/lib/images/imageSupport.test.ts` | figure entries and Markdown output |
 | `src/features/markdown/snippets.test.ts` | every snippet type |
 | `src/lib/project/format.test.ts` | project serialize/parse round-trip, path validation, bad JSON, schema version, merge collisions |
+| `scripts/check-release.test.ts` | matching release versions, mismatched manifests, invalid/missing tags and working-directory independence |
 
 Store:
 

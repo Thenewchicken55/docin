@@ -4,17 +4,19 @@
 
 | Tool | Version / notes |
 | --- | --- |
-| Bun | 1.x (this repo was developed on 1.4.0); the only package manager |
-| Rust | stable, `rustc >= 1.77.2` — only for `bun run tauri dev/build` |
-| Node | not required to run the app, but the npm-script shims and `bun x` shell out to whatever `node` is on `PATH` |
+| Bun | 1.4.5, pinned in `.bun-version`; the only JavaScript package manager |
+| Rust | current stable via rustup, only for desktop; Windows build verified with 1.99.1 |
+| Node | 24.15+ LTS recommended; required for CLI binaries, see `package.json` engines |
 | Playwright browsers | only for E2E: `bunx playwright install chromium` |
 
 Platform build dependencies for Tauri are listed in the root [README](../README.md#development).
+Optional `mise install` selects the Node 24 track and pinned Bun from `mise.toml`;
+it does not replace rustup. Bun 1.3 cannot read this repository's lockfile format.
 
 ## Install and run
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run dev          # Vite, http://localhost:5173
 bun run build        # tsc -b && vite build → dist/
 bun run preview      # serve dist/ (Vite default port 4173)
@@ -22,8 +24,10 @@ bun run tauri dev    # desktop shell, hot reload of the front end
 bun run tauri build  # native bundles
 ```
 
-`vite.config.ts` binds `0.0.0.0:5173`; Tauri's `devUrl` points at the same port, and
+`vite.config.ts` binds loopback `127.0.0.1:5173` with `strictPort`; Tauri's `devUrl` points at the same port, and
 `beforeDevCommand` / `beforeBuildCommand` are `bun run dev` / `bun run build`.
+An occupied port now produces an error rather than silently moving to a URL Tauri does
+not load. Use `bun run dev --host 0.0.0.0` only when LAN access is intentional.
 
 ## Scripts
 
@@ -38,8 +42,9 @@ bun run tauri build  # native bundles
 | `test:coverage` | `vitest run --coverage` | v8 coverage, `text`/`json`/`html` |
 | `lint` | `eslint src` | flat config, `eslint.config.js` |
 | `lint:fix` | `eslint src --fix` | |
-| `type-check` | `tsc --noEmit` | |
-| `test:e2e` | `playwright test` | see the caveat below |
+| `type-check` | `tsc -b` | checks app and tooling project references, not just the empty root |
+| `test:e2e` | `bun run build && playwright test` | serves production output on port 4173 |
+| `check:release` | `node scripts/check-release.mjs` | pass the expected `vX.Y.Z` tag |
 
 ### `bun test` vs `bun run test`
 
@@ -79,24 +84,21 @@ brew reinstall simdjson
 
 `bun --version` still works because Bun does not use that Node binary.
 
-### E2E caveat
+### Browser tests
 
-`playwright.config.ts` starts `bun run preview` but waits on `http://localhost:5173`.
-`vite preview` serves on **4173** unless `--port 5173` is passed, so `bun run test:e2e`
-currently hangs at the web-server step. Either change `webServer.command` to
-`bun run preview --port 5173` (and `url` to match) or point `url`/`baseURL` at 4173. There is
-also a stale selector (`.file-name`) in `e2e/app.spec.ts`; the tree renders `.tree-name`.
-See K3 in [known-issues.md](./known-issues.md).
+Install the matching browser after a Playwright upgrade with
+`bunx playwright install chromium`. The suite starts a strict-port production preview at
+`http://127.0.0.1:4173`; it does not depend on the desktop dev server.
 
 ## Desktop build
 
 ```bash
-bun run tauri build
+bun run tauri build -- --locked
 ```
 
 Outputs (per platform) under `src-tauri/target/release/bundle/`:
 
-- macOS: `macos/*.app`, `macos/*.dmg`
+- macOS: `macos/*.app`, `dmg/*.dmg`
 - Windows: `msi/*.msi`, `nsis/*.exe`
 - Linux: `deb/*.deb`, `appimage/*.AppImage`
 
@@ -106,6 +108,11 @@ Tauri config lives in `src-tauri/tauri.conf.json` (window 1400×900, min 1024×7
 
 Rust commands are registered in `src-tauri/src/lib.rs`; the frontend wrapper is
 `src/lib/files/tauri.ts`. Adding a command means adding it to `generate_handler!` as well.
+`src-tauri/Cargo.lock` is committed for reproducible dependencies. With `--target`, Tauri
+inserts the target triple before `release/`. The Rust `tauri` crate and JS API use matching
+2.13 minor ranges; refresh both when upgrading. The crate's historical `rust-version`
+field is not a guarantee that every newly resolved transitive dependency supports that
+old compiler; use current stable.
 
 ## Resetting local state
 
@@ -144,9 +151,12 @@ some setups, so the two can hold different document sets.
 1. **test** job: `bun install --frozen-lockfile` → `bun run type-check` → `bun run lint` →
    `bun run test` (Vitest; it used to run bare `bun test`, i.e. Bun's runner — see above).
 2. **build** job: `bun run build`, uploads `dist/`.
-3. **tauri-build** matrix (macOS, Windows, Ubuntu 22.04): installs Rust + Linux deps and runs
-   `tauri-apps/tauri-action`, uploading platform bundles.
+3. **e2e** job: builds production output and runs Playwright Chromium.
+4. **tauri-build** matrix (macOS, Windows, Ubuntu 22.04): installs Rust + Linux deps and runs
+   `tauri-apps/tauri-action` with locked Cargo dependencies, uploading platform bundles.
 
-`.github/workflows/release.yml` runs on `v*` tags and creates a **draft** release with
-macOS (arm64 + Intel), Linux (x86_64 + aarch64) and Windows artifacts, then fills the body
-with a generated changelog.
+Both workflows explicitly select Node and Bun using the version files.
+`.github/workflows/release.yml` runs the full five-target matrix on `v*` tags or manual
+dispatch. Only successful tag builds create a **draft** release, with generated notes and
+SHA256 checksums. See [releases.md](./releases.md) for signing, platform details and the
+manual build-only path.

@@ -74,7 +74,6 @@ Dependencies exist, features do not:
 
 ## Docs housekeeping
 
-- [ ] Still stale in the root `README.md`: mobile is preview-only, not blocked (K17).
 - [ ] Move `plan.md` and `IMPLEMENTATION_PLAN.md` into `docs/history/` or delete them — they
       describe the pre-migration app and mislead new contributors.
 - [ ] Closing an issue means deleting it from [known-issues.md](./known-issues.md) and this file,

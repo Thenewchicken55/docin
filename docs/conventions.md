@@ -103,8 +103,9 @@ then fix the doc.
   `feat(ux): …`, `fix(ui): …`, `chore(deps): …`, `style: …`, `refactor: …`.
 - One logical change per commit; a merge commit is acceptable when reconciling a diverged
   branch (this repo has done that). Rebase only when the working tree is clean.
-- `bun.lock` is the only lockfile. `package-lock.json` was intentionally deleted in the bun
-  migration — do not regenerate it.
+- `bun.lock` is the only JavaScript lockfile. `package-lock.json` was intentionally deleted
+  in the Bun migration; do not regenerate it. Commit `src-tauri/Cargo.lock` for the desktop
+  application and use locked native builds in CI.
 - Branch names seen in the repo: `fix/…`, `ux/…`, `feat/…`.
 - Do not commit build output (`dist/`, `src-tauri/target/`) or `*.tsbuildinfo`.
 - Never push, tag, or publish without explicit authorization.
