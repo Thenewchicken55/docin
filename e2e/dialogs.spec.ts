@@ -32,10 +32,30 @@ test.describe('dialogs', () => {
   });
 
   test('Ctrl+N opens the same dialog and Escape closes it', async ({ page }) => {
+    const editor = page.locator('.cm-content');
+    await editor.click();
     await page.keyboard.press('Control+n');
     await expectDialogOnTop(page);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('Still editing');
+    await expect(editor).toContainText('Still editing');
+  });
+
+  test('creating a file through Ctrl+N focuses the new editor', async ({ page }) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+n');
+    await page.getByPlaceholder('filename.md').fill('keyboard-created.md');
+    await page.keyboard.press('Control+n');
+    await expect(page.getByPlaceholder('filename.md')).toHaveValue('keyboard-created.md');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+
+    const editor = page.locator('.cm-content');
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('New document text');
+    await expect(page.locator('.preview-content')).toContainText('New document text');
+    await expect(page.locator('.status-bar')).toContainText('keyboard-created.md');
   });
 
   test('Delete File asks for confirmation in a centered dialog', async ({ page }) => {

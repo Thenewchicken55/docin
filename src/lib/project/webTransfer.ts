@@ -2,7 +2,10 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   MAX_FILE_BYTES,
   MAX_METADATA_BYTES,
+  MAX_PROJECT_BYTES,
+  MAX_PROJECT_ENTRIES,
   PROJECT_METADATA_FILE,
+  ProjectImportError,
   isProjectEntryPath,
   normalizeProjectPath,
   stripRelativePrefix,
@@ -117,15 +120,31 @@ async function writeFileAt(
 }
 
 export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {
+  if (file.size > MAX_PROJECT_BYTES) {
+    throw new ProjectImportError('The .zip archive is larger than the 25 MB import limit.');
+  }
   const data = new Uint8Array(await file.arrayBuffer());
   const limit = MAX_FILE_BYTES + MAX_METADATA_BYTES;
+  let count = 0;
+  let expandedBytes = 0;
   let unzipped: Record<string, Uint8Array>;
   try {
     unzipped = unzipSync(data, {
-      filter: (entry) => entry.originalSize <= limit && hasProjectExtension(entry.name),
+      filter: (entry) => {
+        if (++count > MAX_PROJECT_ENTRIES) {
+          throw new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`);
+        }
+        if (entry.originalSize > limit || !hasProjectExtension(entry.name)) return false;
+        expandedBytes += entry.originalSize;
+        if (expandedBytes > MAX_PROJECT_BYTES) {
+          throw new ProjectImportError('The expanded project is larger than the 25 MB import limit.');
+        }
+        return true;
+      },
     });
-  } catch {
-    throw new Error('That file could not be read as a .zip archive.');
+  } catch (error) {
+    if (error instanceof ProjectImportError) throw error;
+    throw new Error('That file could not be read as a .zip archive.', { cause: error });
   }
 
   const paths = Object.keys(unzipped);
@@ -134,7 +153,11 @@ export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {
 }
 
 export async function readProjectFolder(files: FileList | File[]): Promise<ProjectFileEntry[]> {
+  if (files.length > MAX_PROJECT_ENTRIES) {
+    throw new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`);
+  }
   const entries: ProjectFileEntry[] = [];
+  let expandedBytes = 0;
   for (const file of Array.from(files)) {
     const relative = file.webkitRelativePath || file.name;
     const segments = stripRelativePrefix(relative).split('/');
@@ -143,6 +166,10 @@ export async function readProjectFolder(files: FileList | File[]): Promise<Proje
     if (!hasProjectExtension(path)) continue;
     const isMetadata = path === PROJECT_METADATA_FILE;
     if (file.size > (isMetadata ? MAX_METADATA_BYTES : MAX_FILE_BYTES)) continue;
+    expandedBytes += file.size;
+    if (expandedBytes > MAX_PROJECT_BYTES) {
+      throw new ProjectImportError('The project is larger than the 25 MB import limit.');
+    }
     entries.push({ path, text: await file.text() });
   }
   return entries;

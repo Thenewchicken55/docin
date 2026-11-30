@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { zipSync, strToU8 } from 'fflate';
+import { MAX_PROJECT_ENTRIES } from '../src/lib/project/format';
 import { chooseMenuItem, expectDialogOnTop, openMenu, startFresh } from './helpers';
 
 const zipInput = 'input[accept=".zip,application/zip"]';
@@ -52,37 +53,62 @@ test.describe('project export', () => {
 });
 
 test.describe('project import', () => {
-  test('replaces the active editor at the same path without resurrecting old content on undo', async ({ page }) => {
-    await page.locator('.cm-content').click();
-    await page.keyboard.press('Control+End');
-    await page.keyboard.type('\nContent from the old workspace.');
+  for (const identicalContent of [false, true]) {
+    test(`replaces the active editor without restoring old undo (identical content: ${identicalContent})`, async ({ page }) => {
+      const importedContent = '# Replacement\n\nImported at the same path.';
+      await page.locator('.cm-content').click();
+      if (identicalContent) {
+        await page.keyboard.press('Control+a');
+        await page.keyboard.type(importedContent);
+      } else {
+        await page.keyboard.press('Control+End');
+        await page.keyboard.type('\nContent from the old workspace.');
+      }
+      await openMenu(page, 'File');
+      await chooseMenuItem(page, /Import Project/);
+      await page.locator(zipInput).setInputFiles({
+        name: 'replacement.zip',
+        mimeType: 'application/zip',
+        buffer: projectZip({
+          'project.json': JSON.stringify({
+            schemaVersion: 1,
+            app: 'docin',
+            name: 'Replacement',
+            selectedPath: 'docs/intro.md',
+            files: [{ path: 'docs/intro.md' }],
+          }),
+          'docs/intro.md': importedContent,
+        }),
+      });
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
+
+      await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
+      await page.locator('.cm-content').click();
+      await page.keyboard.press('Control+z');
+      await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
+      await expect(page.locator('.cm-content')).not.toContainText('Content from the old workspace.');
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('\nEditing the replacement.');
+      await expect(page.locator('.preview-content')).toContainText('Imported at the same path.');
+      await expect(page.locator('.preview-content')).toContainText('Editing the replacement.');
+    });
+  }
+
+  test('rejects excessive archive entries without changing the current workspace', async ({ page }) => {
+    const previous = await page.locator('.tree-name').allTextContents();
     await openMenu(page, 'File');
     await chooseMenuItem(page, /Import Project/);
     await page.locator(zipInput).setInputFiles({
-      name: 'replacement.zip',
+      name: 'too-many.zip',
       mimeType: 'application/zip',
-      buffer: projectZip({
-        'project.json': JSON.stringify({
-          schemaVersion: 1,
-          app: 'docin',
-          name: 'Replacement',
-          selectedPath: 'docs/intro.md',
-          files: [{ path: 'docs/intro.md' }],
-        }),
-        'docs/intro.md': '# Replacement\n\nImported at the same path.',
-      }),
+      buffer: projectZip(Object.fromEntries(
+        Array.from({ length: MAX_PROJECT_ENTRIES + 1 }, (_, index) => [`ignored/${index}.bin`, ''])
+      )),
     });
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
 
-    await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
-    await page.locator('.cm-content').click();
-    await page.keyboard.press('Control+z');
-    await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
-    await expect(page.locator('.cm-content')).not.toContainText('Content from the old workspace.');
-    await page.keyboard.press('Control+End');
-    await page.keyboard.type('\nEditing the replacement.');
-    await expect(page.locator('.preview-content')).toContainText('Imported at the same path.');
-    await expect(page.locator('.preview-content')).toContainText('Editing the replacement.');
+    await expect(page.getByRole('alert')).toContainText(`more than ${MAX_PROJECT_ENTRIES} entries`);
+    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+    await expect(page.locator('.tree-name')).toHaveText(previous);
   });
 
   test('replaces the workspace from a zip', async ({ page }) => {

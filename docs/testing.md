@@ -36,7 +36,7 @@ execution on their GitHub runners.
 | --- | --- |
 | `ResizeObserver` | cmdk, Radix |
 | `HTMLElement.prototype.scrollIntoView` | cmdk |
-| `window.matchMedia` | theme detection, `useIsMobile` |
+| `window.matchMedia` | theme detection, `useUnsupportedViewport` |
 | `localStorage` | Zustand `persist` via `createSafeStorage` |
 
 Add new global shims there, not in individual files.
@@ -85,10 +85,11 @@ dialog that renders underneath its overlay.
 | Spec | Covers |
 | --- | --- |
 | `e2e/app.spec.ts` | shell, tree, selection, typing updates the preview, modes, theme, View menu |
-| `e2e/dialogs.spec.ts` | New File / Delete / Export / Import / Compose: geometry, create + cancel flows |
+| `e2e/dialogs.spec.ts` | New File / Delete / Export / Import / Compose: geometry, create + cancel flows, keyboard focus restoration |
 | `e2e/palette.spec.ts` | Ctrl+Shift+P, Insert → Command Palette, sub-views, commands |
 | `e2e/project.spec.ts` | zip download name, import replace/merge, bad zip, schema refusal |
-| `e2e/mobile.spec.ts` | 390px preview-only workspace, reduced menubar, tab switching, widening |
+| `e2e/mobile.spec.ts` | unsupported-screen notice, shortcut gating, 768x600 boundaries, document preservation on resize |
+| `e2e/responsive.spec.ts` | tablet touch targets, long filenames, visible keyboard actions, bounded 4K panes, resizing, favicon |
 
 `e2e/helpers.ts` holds `expectDialogOnTop` — every dialog assertion checks that the box is
 fully on screen, centered on both axes, the topmost element at its center, and painted above
@@ -132,9 +133,8 @@ it('closes the menu on Escape', async () => {
 - Persistence is covered for coalesced writes, quota failures, unreadable payloads and the
   recovery copy (`lib/persistence/storage.test.ts`, `lib/persistence/migrateWorkspace.test.ts`,
   `store/persistence.test.ts`). Nothing drives a genuine quota exhaustion in a browser yet.
-- No coverage for `MobileWorkspace` / `useIsMobile` beyond incidental `matchMedia` mocks.
 - No Tauri command tests; `src/lib/files/tauri.ts` is untested and currently unused.
-- E2E covers the main flows but not drag/resize, the outline panel, or keyboard navigation
+- E2E covers keyboard resizing but not pointer dragging, the outline panel, or keyboard navigation
   inside menus. Add cases there before trusting those paths.
 - CI runs `bun run test`; if the suite suddenly fails only on CI with DOM errors, someone
   changed it back to bare `bun test` (Bun's runner, not Vitest).

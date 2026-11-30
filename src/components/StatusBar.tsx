@@ -1,12 +1,10 @@
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { Theme } from '../store/workspaceStore';
-import { useIsMobile } from '../hooks/useIsMobile';
 
 const themeOrder: Theme[] = ['dark', 'light', 'auto'];
 
 export function StatusBar() {
-  const isMobile = useIsMobile();
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
   const isDirty = useWorkspaceStore((s) => s.isDirty);
@@ -56,7 +54,7 @@ export function StatusBar() {
           <span className="status-item">{theme}</span>
         </button>
         <span className="status-item status-separator">|</span>
-        <span className="status-item">{isMobile ? 'preview' : editorMode}</span>
+        <span className="status-item">{editorMode}</span>
         <span className="status-item status-separator">|</span>
         <span className={`status-item ${isDirty ? 'status-dirty' : 'status-saved'}`}>
           {savedText}

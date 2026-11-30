@@ -20,7 +20,7 @@ test.describe('app shell', () => {
   });
 
   test('selecting a file shows it in the editor and the status bar', async ({ page }) => {
-    await page.getByRole('button', { name: 'architecture.md' }).click();
+    await page.getByRole('button', { name: 'architecture.md', exact: true }).click();
     await expect(page.locator('.status-bar')).toContainText('architecture.md');
     await expect(page.locator('.cm-content')).toContainText('Architecture');
   });

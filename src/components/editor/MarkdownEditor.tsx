@@ -77,6 +77,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const wordWrap = useWorkspaceStore((s) => s.wordWrap);
   const markSaved = useWorkspaceStore((s) => s.markSaved);
   const resolvedTheme = useResolvedTheme();
+  const workspaceRevision = useWorkspaceStore((s) => s.workspaceRevision);
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -105,7 +106,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
       view.destroy();
       viewRef.current = null;
     };
-  }, [path, extensions, configuration]);
+  }, [path, extensions, configuration, workspaceRevision]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -116,11 +117,11 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
         extensions: [extensions, configuration.of(settings)],
       }));
     }
-  }, [content, extensions, configuration, settings]);
+  }, [content, extensions, configuration, settings, workspaceRevision]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: configuration.reconfigure(settings) });
-  }, [settings, extensions, configuration]);
+  }, [settings, extensions, configuration, workspaceRevision]);
 
   const handleInsert = useCallback(
     (value: string) => {

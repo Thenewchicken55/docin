@@ -131,6 +131,38 @@ describe('MarkdownEditor', () => {
     expect(useWorkspaceStore.getState().isDirty).toBe(false);
   });
 
+  it.each(['', '# Identical current content'])('clears old undo when an imported workspace has identical path, content and name: %j', (importedContent) => {
+    const { container } = render(<StoreEditor />);
+    const previous = getEditor(container);
+    act(() => {
+      previous.dispatch({
+        changes: { from: 0, to: previous.state.doc.length, insert: importedContent },
+      });
+    });
+    expect(undoDepth(previous.state)).toBeGreaterThan(0);
+    act(() => {
+      useWorkspaceStore.getState().replaceWorkspace(
+        [{ ...mockFile, content: importedContent }],
+        mockFile.path,
+        useWorkspaceStore.getState().projectName
+      );
+    });
+
+    const current = getEditor(container);
+    expect(current.contentDOM).toHaveClass('cm-lineWrapping');
+    expect(current.state.doc.toString()).toBe(importedContent);
+    expect(undoDepth(current.state)).toBe(0);
+    act(() => { expect(undo(current)).toBe(false); });
+    expect(useWorkspaceStore.getState().files[0].content).toBe(importedContent);
+    expect(useWorkspaceStore.getState().isDirty).toBe(false);
+
+    act(() => {
+      current.dispatch({ changes: { from: current.state.doc.length, insert: '\nNew edit' } });
+    });
+    act(() => { expect(undo(current)).toBe(true); });
+    expect(current.state.doc.toString()).toBe(importedContent);
+  });
+
   it('applies live preferences without losing selection or undo history', () => {
     const { container } = render(<StoreEditor />);
     const view = getEditor(container);

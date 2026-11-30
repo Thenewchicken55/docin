@@ -306,6 +306,7 @@ function FileItem({
               setShowRenameDialog(true);
             }}
             title="Rename"
+            aria-label={`Rename ${file.name}`}
           >
             <Pencil size={13} />
           </button>
@@ -316,6 +317,7 @@ function FileItem({
               onDeleteFile(file.path);
             }}
             title="Delete"
+            aria-label={`Delete ${file.name}`}
           >
             <Trash2 size={13} />
           </button>
@@ -388,6 +390,7 @@ function FileExplorer({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest('.file-actions')) return;
       if (!treeRef.current?.contains(document.activeElement) &&
           document.activeElement !== treeRef.current) return;
 

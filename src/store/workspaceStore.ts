@@ -7,6 +7,7 @@ import { createSafeStorage, PERSIST_KEY } from '../lib/persistence/storage';
 import {
   WORKSPACE_SCHEMA_VERSION,
   normalizeWorkspace,
+  type PersistedWorkspace,
 } from '../lib/persistence/migrateWorkspace';
 
 export type EditorMode = 'edit' | 'preview' | 'split';
@@ -14,6 +15,7 @@ export type EditorMode = 'edit' | 'preview' | 'split';
 export type Theme = 'dark' | 'light' | 'auto';
 
 export interface WorkspaceState {
+  workspaceRevision: number;
   files: DocumentFile[];
   selectedPath: string | null;
   projectName: string;
@@ -53,6 +55,7 @@ export interface WorkspaceState {
 }
 
 const initialState = {
+  workspaceRevision: 0,
   files: starterFiles,
   selectedPath: starterFiles[0]?.path ?? null,
   projectName: 'Untitled project',
@@ -67,10 +70,10 @@ const initialState = {
   isDirty: false,
 };
 
-const workspaceStorage = createSafeStorage<WorkspaceState>({});
+const workspaceStorage = createSafeStorage<PersistedWorkspace>({});
 
 export const useWorkspaceStore = create<WorkspaceState>()(
-  persist(
+  persist<WorkspaceState, [], [], PersistedWorkspace>(
     (set) => ({
       ...initialState,
 
@@ -134,6 +137,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         })),
       replaceWorkspace: (files, selectedPath, projectName) =>
         set(state => ({
+          workspaceRevision: state.workspaceRevision + 1,
           files,
           selectedPath:
             selectedPath && files.some(f => f.path === selectedPath)
@@ -156,15 +160,16 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       applyProjectSettings: (settings) => set(settings),
 
       markSaved: () => set({ isDirty: false, lastSaved: Date.now() }),
-      reset: () => set(initialState),
+      reset: () => set(state => ({ ...initialState, workspaceRevision: state.workspaceRevision + 1 })),
     }),
     {
       name: PERSIST_KEY,
       version: WORKSPACE_SCHEMA_VERSION,
       storage: workspaceStorage,
+      partialize: ({ workspaceRevision: _workspaceRevision, ...state }) => state,
       // Both paths end in normalizeWorkspace: a payload that is well-formed version 2
       // but structurally wrong must not reach the app just because no migration ran.
-      migrate: (persisted) => persisted as WorkspaceState,
+      migrate: (persisted) => persisted as PersistedWorkspace,
       merge: (persisted, current) => ({ ...current, ...normalizeWorkspace(persisted) }),
     }
   )

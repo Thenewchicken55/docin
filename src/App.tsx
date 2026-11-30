@@ -4,21 +4,20 @@ import { MenuBar } from './components/MenuBar';
 import { SidebarTabs } from './components/sidebar/SidebarTabs';
 import { MarkdownEditor } from './components/editor/MarkdownEditor';
 import { LintPanel } from './components/linting/LintPanel';
-import { MobileWorkspace } from './components/mobile/MobileWorkspace';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
 import { PersistenceNotice } from './components/PersistenceNotice';
 import { CompositionModal } from './components/modal/CompositionModal';
 import { ProjectModal } from './components/modal/ProjectModal';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { Monitor, X } from 'lucide-react';
 import { useWorkspaceStore } from './store/workspaceStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { useIsMobile } from './hooks/useIsMobile';
+import { useUnsupportedViewport } from './hooks/useUnsupportedViewport';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
 import { lintReferences } from './lib/linting/referenceParser';
 
-function App() {
+function Workspace() {
   const files = useWorkspaceStore((s) => s.files);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
   const compositionPaths = useWorkspaceStore((s) => s.compositionPaths);
@@ -27,17 +26,11 @@ function App() {
   const deleteFile = useWorkspaceStore((s) => s.deleteFile);
   const setSelectedPath = useWorkspaceStore((s) => s.setSelectedPath);
   const toggleCompositionPath = useWorkspaceStore((s) => s.toggleCompositionPath);
-  const resolvedTheme = useResolvedTheme();
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
-  const isMobile = useIsMobile();
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', resolvedTheme);
-  }, [resolvedTheme]);
 
   const selectedFile = useMemo(
     () => files.find((f) => f.path === selectedPath) ?? files[0] ?? null,
@@ -58,12 +51,17 @@ function App() {
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [newFileName, setNewFileName] = useState('');
   const newFileNameRef = useRef('');
+  const newFileTriggerRef = useRef<HTMLElement | null>(null);
 
   const handleNewFile = useCallback(() => {
+    if (newFileOpen) return;
+    newFileTriggerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     setNewFileName('');
     newFileNameRef.current = '';
     setNewFileOpen(true);
-  }, []);
+  }, [newFileOpen]);
 
   const handleCreateFile = useCallback(() => {
     const name = newFileNameRef.current.trim();
@@ -108,51 +106,41 @@ function App() {
           onOpenCommandPalette={() => setIsPaletteOpen(true)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
-          readOnly={isMobile}
         />
         <PersistenceNotice />
         <div className="app-main">
-          {isMobile ? (
-            <MobileWorkspace
-              files={files}
-              selectedPath={selectedPath}
-              selectedFile={selectedFile}
-              onSelect={setSelectedPath}
-            />
-          ) : (
-            <ResizablePanelGroup orientation="horizontal" className="app-workspace">
-              {sidebarVisible && (
-                <>
-                  <ResizablePanel defaultSize="20%" minSize="15%" maxSize="35%">
-                    <SidebarTabs
-                      files={files}
-                      selectedPath={selectedPath}
-                      onSelect={setSelectedPath}
-                      onAddFile={(name) => addFile(name)}
-                      onRenameFile={renameFile}
-                      onDeleteFile={deleteFile}
-                      onComposeClick={() => setIsComposeOpen(true)}
-                      markdown={selectedFile?.content ?? ''}
-                    />
-                  </ResizablePanel>
-                  <ResizableHandle className="resize-handle" />
-                </>
-              )}
-              <ResizablePanel defaultSize={`${100 - (sidebarVisible ? 20 : 0) - (lintCount > 0 ? 22 : 0)}%`} minSize="40%">
-                <main className="editor-pane">
-                  <MarkdownEditor file={selectedFile} />
-                </main>
-              </ResizablePanel>
-              {lintCount > 0 && (
-                <>
-                  <ResizableHandle className="resize-handle" />
-                  <ResizablePanel defaultSize="22%" minSize="15%" maxSize="30%">
-                    <LintPanel errors={lintErrors} />
-                  </ResizablePanel>
-                </>
-              )}
-            </ResizablePanelGroup>
-          )}
+          <ResizablePanelGroup orientation="horizontal" className="app-workspace">
+            {sidebarVisible && (
+              <>
+                <ResizablePanel id="sidebar" defaultSize="220px" minSize="180px" maxSize="360px" groupResizeBehavior="preserve-pixel-size">
+                  <SidebarTabs
+                    files={files}
+                    selectedPath={selectedPath}
+                    onSelect={setSelectedPath}
+                    onAddFile={(name) => addFile(name)}
+                    onRenameFile={renameFile}
+                    onDeleteFile={deleteFile}
+                    onComposeClick={() => setIsComposeOpen(true)}
+                    markdown={selectedFile?.content ?? ''}
+                  />
+                </ResizablePanel>
+                <ResizableHandle className="resize-handle" />
+              </>
+            )}
+            <ResizablePanel id="editor" minSize="40%">
+              <main className="editor-pane">
+                <MarkdownEditor file={selectedFile} />
+              </main>
+            </ResizablePanel>
+            {lintCount > 0 && (
+              <>
+                <ResizableHandle className="resize-handle" />
+                <ResizablePanel id="lint" defaultSize="260px" minSize="160px" maxSize="420px" groupResizeBehavior="preserve-pixel-size">
+                  <LintPanel errors={lintErrors} />
+                </ResizablePanel>
+              </>
+            )}
+          </ResizablePanelGroup>
         </div>
         <StatusBar />
         <CommandPalette
@@ -179,7 +167,16 @@ function App() {
         <Dialog.Root open={newFileOpen} onOpenChange={setNewFileOpen}>
           <Dialog.Portal>
             <Dialog.Overlay className="dialog-backdrop" />
-            <Dialog.Content className="dialog-content">
+            <Dialog.Content
+              className="dialog-content"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                if (document.querySelector('[role="dialog"]')) return;
+                const trigger = newFileTriggerRef.current;
+                if (trigger?.isConnected) trigger.focus();
+                else document.querySelector<HTMLElement>('.cm-content')?.focus();
+              }}
+            >
               <Dialog.Title>New File</Dialog.Title>
               <input
                 type="text"
@@ -209,6 +206,31 @@ function App() {
       </div>
     </>
   );
+}
+
+function App() {
+  const unsupportedViewport = useUnsupportedViewport();
+  const resolvedTheme = useResolvedTheme();
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+  }, [resolvedTheme]);
+
+  if (unsupportedViewport) {
+    return (
+      <main className="unsupported-screen">
+        <div className="unsupported-screen-content">
+          <Monitor size={48} aria-hidden="true" />
+          <h1>Docin needs a larger screen</h1>
+          <p>Use a window at least 768 pixels wide and 600 pixels tall.</p>
+          <p>Enlarge the window or use a tablet or desktop. Mobile screens are not supported.</p>
+          <p>Resizing does not remove your documents.</p>
+        </div>
+      </main>
+    );
+  }
+
+  return <Workspace />;
 }
 
 export default App;

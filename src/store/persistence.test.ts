@@ -46,6 +46,19 @@ describe('workspace persistence', () => {
     );
   });
 
+  it('keeps workspace replacement identity out of persisted data and preserves it on rehydration', async () => {
+    const { files, selectedPath, projectName } = useWorkspaceStore.getState();
+    useWorkspaceStore.getState().replaceWorkspace(files, selectedPath, projectName);
+    const revision = useWorkspaceStore.getState().workspaceRevision;
+    expect(flushWorkspacePersistence()).toBe(true);
+
+    const saved = JSON.parse(localStorage.getItem(PERSIST_KEY) ?? 'null');
+    expect(saved.state.files).toEqual(files);
+    expect(saved.state).not.toHaveProperty('workspaceRevision');
+    await useWorkspaceStore.persist.rehydrate();
+    expect(useWorkspaceStore.getState().workspaceRevision).toBe(revision);
+  });
+
   it('boots from the template documents when the payload is corrupt, without deleting it', async () => {
     localStorage.setItem(PERSIST_KEY, '{ this is definitely not json');
     localStorage.setItem(RECOVERY_KEY, 'nor is this');

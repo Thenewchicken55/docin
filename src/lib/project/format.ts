@@ -7,6 +7,8 @@ export const PROJECT_FILES_PREFIX = 'docs/';
 export const MAX_METADATA_BYTES = 1_000_000;
 export const MAX_FILE_BYTES = 5_000_000;
 export const MAX_PROJECT_FILES = 500;
+export const MAX_PROJECT_BYTES = 25_000_000;
+export const MAX_PROJECT_ENTRIES = 2_000;
 
 const MARKDOWN_EXTENSIONS = ['.md', '.markdown', '.txt'];
 

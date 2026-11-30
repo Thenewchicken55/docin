@@ -36,11 +36,10 @@ src/components/
   linting/LintPanel.tsx     list of broken/duplicate references
   modal/CompositionModal.tsx multi-file compose, copy, download
   modal/ProjectModal.tsx    project export/import dialog (zip or folder)
-  mobile/MobileWorkspace.tsx read-only preview + file tabs under 768px
 
 src/hooks/
   useKeyboardShortcuts.ts   global ⌘ shortcuts
-  useIsMobile.ts            matchMedia < 768px
+  useUnsupportedViewport.ts matchMedia minimum 768x600 CSS-pixel viewport
   useResolvedTheme.ts       explicit appearance or live system color-scheme preference
 
 src/lib/
@@ -92,7 +91,9 @@ Store state: `files`, `selectedPath`, `projectName`, `compositionPaths`, `editor
 - The source editor stays mounted but hidden in preview mode. A CodeMirror compartment
   applies font size, wrapping, line numbers and resolved theme without resetting undo or
   selection. Replacing the document externally updates its content and clears old undo
-  without marking the imported content dirty. File switches still recreate the view.
+  without marking the imported content dirty. Workspace replacement/reset increments a
+  non-persisted revision, clearing old undo even if the new path and content are identical.
+  File switches still recreate the view.
 - `useResolvedTheme` resolves explicit light/dark choices or subscribes to OS appearance
   changes for auto mode. The app shell and editor share that resolution; OS changes do not
   rewrite the stored preference.
@@ -160,16 +161,26 @@ File → Export Project… / Import Project…, or the palette's "Project" group
 A project folder is `project.json` plus `docs/**/*.md`. `project.json` carries the schema
 version, project name, ordered file list, `selectedPath` and editor settings; file contents
 live only in the Markdown files. Paths are validated (`docs/` only, no absolute paths, no
-`..`) and size/count limits applied (1 MB metadata, 5 MB per file, 500 files). The Tauri build
-uses the same format; the native folder transport is not implemented yet.
+`..`) and size/count limits applied (1 MB metadata, 5 MB per file, 500 files). Import transports
+also reject more than 2,000 entries or more than 25 MB of accepted expanded content; ZIP input
+itself is capped at 25 MB before reading. Archive counts include ignored entries, and expansion
+is accounted before each decompression allocation. Limit errors reject the import without
+replacing the workspace. The Tauri build uses the same format; the native folder transport is
+not implemented yet.
 
-### Mobile
+### Supported viewport and pane sizing
 
-`useIsMobile()` tracks `(max-width: 767px)`. Below that breakpoint `App.tsx` renders
-`MobileWorkspace` (preview only, with a file tab strip) and passes `readOnly` to `MenuBar`,
-which then exposes only the View menu with font-size actions. The status bar shows `preview`
-instead of the editor mode. This replaced an older hard blocker screen; that component is
-deleted in the current WIP.
+`useUnsupportedViewport()` tracks `(min-width: 768px) and (min-height: 600px)`.
+Smaller viewports show an unsupported-screen notice, not a document preview. The workspace,
+menus, dialogs and editing shortcuts are unmounted until both dimensions are supported.
+This is a usable-space rule, not phone or user-agent detection; it also applies to small
+desktop windows. Resizing does not clear the workspace store.
+
+The sidebar defaults to 220 pixels with 180-360 pixel bounds; lint defaults to 260 pixels
+with 160-420 pixel bounds. Both preserve pixel size on group resizing while the editor fills
+the remaining space with a 40% minimum. The editor toolbar wraps when the available pane
+width cannot hold both control groups. A container query stacks source and preview below
+34rem of editor width, preserving readable panes without changing the selected editor mode.
 
 ### Desktop layer
 

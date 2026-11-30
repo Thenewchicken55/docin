@@ -9,7 +9,15 @@ import {
   slugifyProjectName,
   writeProjectToFolder,
 } from './webTransfer';
-import { MAX_FILE_BYTES, MAX_METADATA_BYTES, parseProject, type ProjectFileEntry } from './format';
+import {
+  MAX_FILE_BYTES,
+  MAX_METADATA_BYTES,
+  MAX_PROJECT_BYTES,
+  MAX_PROJECT_ENTRIES,
+  ProjectImportError,
+  parseProject,
+  type ProjectFileEntry,
+} from './format';
 
 const entries: ProjectFileEntry[] = [
   {
@@ -141,6 +149,42 @@ describe('zip transport', () => {
     expect(await readProjectZip(new File([zip], 'safe.zip'))).toEqual(entries);
   });
 
+  it('rejects compressed input above the limit before reading it into memory', async () => {
+    const file = new File([new Uint8Array(MAX_PROJECT_BYTES + 1)], 'too-large.zip');
+    const read = vi.spyOn(file, 'arrayBuffer');
+
+    await expect(readProjectZip(file)).rejects.toThrow(/archive is larger than the 25 MB/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('rejects excessive archive entries even when their extensions would be ignored', async () => {
+    const zip = zipSync(Object.fromEntries(
+      Array.from({ length: MAX_PROJECT_ENTRIES + 1 }, (_, index) => [
+        `ignored/${index}.bin`,
+        new Uint8Array(),
+      ])
+    ));
+
+    await expect(readProjectZip(new File([zip], 'too-many.zip'))).rejects.toThrow(
+      new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`)
+    );
+  });
+
+  it('accepts the expanded byte boundary and rejects another otherwise valid document', async () => {
+    const documents: Record<string, Uint8Array> = {};
+    for (let index = 0; index < MAX_PROJECT_BYTES / MAX_FILE_BYTES; index += 1) {
+      documents[`docs/${index}.md`] = new Uint8Array(MAX_FILE_BYTES);
+    }
+    const atLimit = zipSync(documents);
+    expect(await readProjectZip(new File([atLimit], 'at-limit.zip'))).toHaveLength(5);
+
+    documents['docs/extra.md'] = strToU8('x');
+    const overLimit = zipSync(documents);
+    await expect(readProjectZip(new File([overLimit], 'over-limit.zip'))).rejects.toThrow(
+      /expanded project is larger than the 25 MB/
+    );
+  });
+
   it('downloads with a slugified file name', () => {
     const append = vi.spyOn(document.body, 'appendChild');
     vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(function (this: HTMLAnchorElement) {
@@ -245,5 +289,28 @@ describe('folder input', () => {
     expect(read).toEqual([{ path: 'docs/ok.md', text: '# OK' }]);
     expect(readMetadata).not.toHaveBeenCalled();
     expect(readDocument).not.toHaveBeenCalled();
+  });
+
+  it('rejects too many folder entries before reading any document', async () => {
+    const document = file('project/docs/a.md', '# A');
+    const read = vi.spyOn(document, 'text');
+    await expect(readProjectFolder(Array.from(
+      { length: MAX_PROJECT_ENTRIES + 1 },
+      () => document
+    ))).rejects.toThrow(/contains more than 2000 entries/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('enforces the same aggregate byte limit for folder imports', async () => {
+    const document = file('project/docs/a.md', 'x'.repeat(MAX_FILE_BYTES));
+    const overflow = file('project/docs/extra.md', 'x');
+    const readOverflow = vi.spyOn(overflow, 'text');
+    const documents = Array.from({ length: MAX_PROJECT_BYTES / MAX_FILE_BYTES }, () => document);
+
+    await expect(readProjectFolder(documents)).resolves.toHaveLength(5);
+    await expect(readProjectFolder([...documents, overflow])).rejects.toThrow(
+      /project is larger than the 25 MB/
+    );
+    expect(readOverflow).not.toHaveBeenCalled();
   });
 });

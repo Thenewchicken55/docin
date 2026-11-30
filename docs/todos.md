@@ -15,7 +15,6 @@ let this file drift into fiction.
 
 - [ ] Route sidebar delete through the existing confirmation dialog (K11).
 - [ ] Read `files` reactively in `MenuBar` (K14).
-- [ ] Gate desktop shortcuts in mobile/read-only mode (K15).
 - [ ] Make folder import work where `webkitdirectory` is unsupported, or explain why it is
       unavailable instead of showing a file picker (K20).
 - [ ] Project export/import in the desktop app: `tauri-plugin-dialog` folder picker plus

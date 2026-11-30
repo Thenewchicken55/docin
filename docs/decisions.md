@@ -33,8 +33,9 @@ numbers, folding, bracket matching, Markdown syntax and undo.
 **Consequences:** the React component owns an imperative view. It stays mounted across mode
 changes, while a compartment applies font, wrapping, gutter and resolved-theme settings
 without discarding selection or undo. External content replacements reset the editor state
-and undo history without emitting a user edit. File switches still recreate the view (see
-K13). Monaco was rejected as too heavy for a Tauri bundle.
+and undo history without emitting a user edit. Workspace replacement/reset uses a non-persisted
+revision to invalidate history even when the path and content are identical. File switches
+still recreate the view (see K13). Monaco was rejected as too heavy for a Tauri bundle.
 
 ## D4 — react-markdown pipeline with sanitisation
 
@@ -118,22 +119,25 @@ storage is visible instead of silent, and a corrupt primary copy boots from the 
 banner is the contract: while it is showing, files are not being saved. Any newly persisted
 field must be added to `normalizeWorkspace` or it is dropped on reload.
 
-## D7 — Percentage panel sizes for react-resizable-panels v4
+## D7 — Explicit pixel bounds for side panels
 
-**Context:** a bug made panels collapse; v4 treats numeric `defaultSize`/`minSize` as pixels.
-**Decision:** pass percentage strings (`"20%"`, `"15%"`) and let the editor panel compute its
-size as `100 - sidebar - lint`.
-**Consequences:** layout survives resizes and the lint panel appearing/disappearing. Do not
-"simplify" these props back to numbers.
+**Context:** percentage-only side panels overflowed at tablet widths and consumed 42% of
+a 4K workspace by default. React-resizable-panels v4 interprets numbers as pixels.
+**Decision:** use explicit `px` strings for side-panel defaults and bounds, preserve their
+pixel sizes across group resizing, and let the editor fill the remainder with a 40% minimum.
+**Consequences:** side panels remain bounded on large displays; editor toolbars wrap and
+split views stack at narrow pane widths. Keep units explicit instead of relying on numeric
+interpretation.
 
-## D8 — Mobile is preview-only, not blocked
+## D8 — Require a usable tablet or desktop viewport
 
-**Context:** the app originally rendered a full-screen "desktop only" blocker below 768 px.
-**Decision (in WIP):** render `MobileWorkspace` — a read-only Markdown preview with a file tab
-strip — and put `MenuBar` into `readOnly` mode (View menu only).
-**Consequences:** documents are readable on phones; editing remains desktop-only. Keyboard
-shortcuts are not yet gated, and the delete/new-file paths still exist underneath (K15,
-K15 in [known-issues.md](./known-issues.md)). The old `MobileBlocker.tsx` is deleted.
+**Context:** the requested support policy excludes mobile screens; a width-only preview
+fallback still exposed the full editor on landscape phones.
+**Decision:** require at least 768x600 CSS pixels. Otherwise show an unsupported-screen
+notice and unmount the workspace, including menus, dialogs and shortcut listeners.
+**Consequences:** portrait tablets remain supported, while typical landscape phones and
+small desktop windows are blocked. No user-agent detection is involved. Documents remain
+in the workspace store when the window is resized; the notice also explains the minimum.
 
 ## D9 — Merge commits when integrating upstream
 

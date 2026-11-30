@@ -17,7 +17,6 @@ removed", so do not renumber. See the Documentation section of
 | K12 | Low | State | `isDirty` is global, not per file |
 | K13 | Low | Editor | Switching files recreates CodeMirror and loses undo history/scroll |
 | K14 | Low | Menu | Delete-confirm filename is read with `getState()` during render |
-| K15 | Low | Mobile | Desktop keyboard shortcuts stay active in mobile preview mode |
 | K16 | Low | Lint | Only the first reference per line is checked |
 | K17 | Low | Docs | Root README and `IMPLEMENTATION_PLAN.md` describe an older app |
 | K18 | Low | Security | Tauri CSP is disabled (`security.csp: null`) |
@@ -105,13 +104,6 @@ const selectedFile = selectedPath ? useWorkspaceStore.getState().files.find(...)
 This runs during render and does not subscribe to `files`, so the delete dialog can name a
 renamed/stale file. Use the hook form: `const files = useWorkspaceStore((s) => s.files)`.
 
-## K15 — Shortcuts stay active on mobile
-
-`useKeyboardShortcuts` is registered unconditionally. With a hardware keyboard on a narrow
-window, ⌘N opens the new-file dialog and ⌘1/2/3 change a mode that the mobile preview ignores,
-even though `MenuBar` is in `readOnly` mode. Gate the hook on `!isMobile` or ignore
-edit-related chords in read-only mode.
-
 ## K16 — Lint sees one reference per line
 
 `extractReferences` uses `line.match(/\[@sec:([^\]]+)\]/)` (no `g`), so a line containing two
@@ -156,7 +148,7 @@ the calling dialog, and update composition selection atomically with file mutati
 
 The Vite 8 production build emits approximately 1.14 MB of minified JavaScript (378 KB gzip)
 in one entry chunk and reports its 500 KB warning. `App.tsx` statically imports the editor,
-dialogs and Markdown preview; syntax highlighting is included even for mobile preview.
+dialogs and Markdown preview; syntax highlighting is included even on unsupported screens.
 Measure cold start and lazy-load expensive optional surfaces before raising warning limits.
 Unused installed libraries are a separate dependency-maintenance cost; installed size does
 not prove that a library is shipped in the bundle.

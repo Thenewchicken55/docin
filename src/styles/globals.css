@@ -346,6 +346,7 @@ button {
 
 .tree-file-button {
   flex: 1;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -360,6 +361,10 @@ button {
 
 .tree-file {
   gap: 0;
+}
+
+.tree-file-button > svg {
+  flex-shrink: 0;
 }
 
 .tree-chevron {
@@ -418,14 +423,15 @@ button {
 
 .file-actions {
   display: flex;
-  gap: 2px;
+  gap: 4px;
   opacity: 0;
   transition: opacity 0.15s;
   margin-left: auto;
   flex-shrink: 0;
 }
 
-.tree-item:hover .file-actions {
+.tree-item:hover .file-actions,
+.tree-item:focus-within .file-actions {
   opacity: 1;
 }
 
@@ -433,6 +439,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+  min-inline-size: 24px;
+  min-block-size: 24px;
   padding: 3px;
   color: var(--text-muted);
   border-radius: 3px;
@@ -532,6 +540,7 @@ button {
 }
 
 .ide-editor {
+  container: editor / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -541,6 +550,8 @@ button {
 
 .editor-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
@@ -605,6 +616,18 @@ button {
 
 .editor-source-panel[hidden] {
   display: none;
+}
+
+@container editor (max-width: 34rem) {
+  .editor-split.mode-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .mode-split > .editor-source-panel {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 .editor-source {
@@ -677,6 +700,7 @@ button {
 
 .md-preview {
   padding: 20px 28px;
+  overflow-wrap: break-word;
   overflow-y: auto;
   height: 100%;
   font-size: 15px;
@@ -1610,68 +1634,50 @@ button {
 }
 
 /* ============================================
-   MOBILE WORKSPACE (preview-only)
+   UNSUPPORTED VIEWPORT
    ============================================ */
 
-.mobile-workspace {
+.unsupported-screen {
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
+  overflow: auto;
+  padding: 24px;
 }
 
-.mobile-notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--bg-active);
-  border-bottom: 1px solid var(--border);
+.unsupported-screen-content {
+  flex-shrink: 0;
+  max-inline-size: 32rem;
+  margin: auto;
+  text-align: center;
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.4;
-  flex-shrink: 0;
+  line-height: 1.6;
 }
 
-.mobile-notice-icon {
+.unsupported-screen-content > svg {
+  margin: 0 auto 16px;
   color: var(--accent);
-  flex-shrink: 0;
 }
 
-.mobile-file-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 8px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-secondary);
-  flex-shrink: 0;
-  -webkit-overflow-scrolling: touch;
+.unsupported-screen h1 {
+  color: var(--text-primary);
+  font-size: 24px;
+  margin-bottom: 12px;
 }
 
-.mobile-file-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  flex-shrink: 0;
+.unsupported-screen p + p {
+  margin-top: 12px;
 }
 
-.mobile-file-tab.active {
-  color: var(--accent);
-  border-color: var(--accent-dim);
-  background: var(--bg-active);
-}
+@media (pointer: coarse) {
+  .file-actions {
+    opacity: 1;
+  }
 
-.mobile-preview-pane {
-  flex: 1;
-  overflow-y: auto;
+  .file-action-button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 
 /* ============================================
