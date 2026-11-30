@@ -237,14 +237,10 @@ jobs:
           security find-identity -v -p codesigning "$keychain_path" | grep -F "$APPLE_SIGNING_IDENTITY"
 
       - name: Build Tauri app
+        if: inputs.signing_mode != 'signed' || runner.os != 'macOS'
         uses: tauri-apps/tauri-action@v1
         env:
-          APPLE_CERTIFICATE: ${{ inputs.signing_mode == 'signed' && runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ inputs.signing_mode == 'signed' && runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ inputs.signing_mode == 'signed' && runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '-' }}
-          APPLE_ID: ${{ inputs.signing_mode == 'signed' && runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ inputs.signing_mode == 'signed' && runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ inputs.signing_mode == 'signed' && runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_SIGNING_IDENTITY: '-'
         with:
           tauriScript: bun run tauri
           args: >-
@@ -252,6 +248,18 @@ jobs:
             --bundles ${{ matrix.bundles }}
             ${{ inputs.signing_mode == 'signed' && runner.os == 'Windows' && format('--config "{0}\tauri.signed.conf.json"', runner.temp) || '' }}
             -- --locked
+
+      - name: Build signed macOS app
+        if: inputs.signing_mode == 'signed' && runner.os == 'macOS'
+        uses: tauri-apps/tauri-action@v1
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tauriScript: bun run tauri
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
 
       - name: Upload installers
         uses: actions/upload-artifact@v4

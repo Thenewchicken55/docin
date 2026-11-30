@@ -89,6 +89,10 @@ succeeds. Linux packages remain unsigned in either mode, and neither unsigned no
 artifacts should be described as trusted or publisher-verified. Signing also does not
 guarantee Windows SmartScreen reputation.
 
+Unsigned builds must omit certificate and notarization environment variables entirely:
+empty values still count as configured credentials to Tauri. Signed macOS builds reuse the
+certificate imported into the temporary keychain rather than importing it again in the bundler.
+
 Before enabling signed mode, configure these repository GitHub Actions secrets; do not put
 credential values in source or logs:
 
