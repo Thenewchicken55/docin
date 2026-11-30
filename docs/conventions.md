@@ -102,6 +102,10 @@ then fix the doc.
 
 ## Git
 
+- Opt in to the repository hook with `bun run setup:hooks`; restore the previous
+  configuration with `bun run setup:hooks --restore`. This changes only local
+  `core.hooksPath`, not global hooks or author identities. Conventional Commit
+  subjects do not require a work-item number; existing numbered subjects remain valid.
 - Conventional Commits, imperative mood, scope where it helps:
   `feat(ux): …`, `fix(ui): …`, `chore(deps): …`, `style: …`, `refactor: …`.
 - One logical change per commit; a merge commit is acceptable when reconciling a diverged
