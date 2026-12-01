@@ -110,11 +110,25 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Install Playwright browser
-        run: bunx playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps chromium firefox webkit
 
       - name: Run E2E suite
         run: bun run test:e2e
+
+      - name: Firefox authoring compatibility
+        env:
+          PLAYWRIGHT_BROWSER: firefox
+        run: |
+          bunx playwright test e2e/menus.spec.ts e2e/editor-state.spec.ts e2e/markdown-preview.spec.ts
+          bunx playwright test e2e/save.spec.ts --grep unsupported
+
+      - name: WebKit authoring compatibility
+        env:
+          PLAYWRIGHT_BROWSER: webkit
+        run: |
+          bunx playwright test e2e/menus.spec.ts e2e/editor-state.spec.ts e2e/markdown-preview.spec.ts
+          bunx playwright test e2e/save.spec.ts --grep unsupported
 
       - name: Upload Playwright report
         if: failure()
@@ -179,6 +193,10 @@ jobs:
 
       - name: Test Rust
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Prepare verified Linux bundling tools
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/prepare-linux-tools
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v1

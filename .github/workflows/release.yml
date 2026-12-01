@@ -236,6 +236,10 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$keychain_path"
           security find-identity -v -p codesigning "$keychain_path" | grep -F "$APPLE_SIGNING_IDENTITY"
 
+      - name: Prepare verified Linux bundling tools
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/prepare-linux-tools
+
       - name: Build Tauri app
         if: inputs.signing_mode != 'signed' || runner.os != 'macOS'
         uses: tauri-apps/tauri-action@v1

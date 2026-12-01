@@ -1,0 +1,31 @@
+name: Prepare verified Linux bundling tools
+description: Fetch the pinned Tauri asset plugin through GitHub CLI and retain all integrity checks
+runs:
+  using: composite
+  steps:
+    - name: Cache verified asset GStreamer plugin
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        if [ "$(uname -m)" != x86_64 ]; then
+          echo "::error::This tool pin supports the current x86_64 Linux build matrix only."
+          exit 1
+        fi
+        expected=7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8
+        cache="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/gstreamer-1.0/x86_64"
+        destination="$cache/libgsttauriasset.so"
+        verify() { printf '%s  %s\n' "$expected" "$1" | sha256sum --check --status; }
+        if [ -f "$destination" ] && verify "$destination"; then
+          echo "The pinned Tauri asset plugin is already verified."
+          exit 0
+        fi
+        temporary="$(mktemp -d)"
+        trap 'rm -f -- "$temporary/libgsttauriasset-x86_64.so"; rmdir -- "$temporary"' EXIT
+        gh release download gst-plugin-tauri-v0.0.2 \
+          --repo tauri-apps/tauri-gstreamer-plugin \
+          --pattern libgsttauriasset-x86_64.so --dir "$temporary"
+        verify "$temporary/libgsttauriasset-x86_64.so"
+        install -D -m 0644 "$temporary/libgsttauriasset-x86_64.so" "$destination"
+        echo "Cached the verified plugin; the Tauri CLI will independently verify it again."

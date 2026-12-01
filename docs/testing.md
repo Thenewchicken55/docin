@@ -20,10 +20,11 @@ Type checking uses `tsc -b`, including separate DOM and service-worker projects 
 globals cannot pollute application/test types. Native NSIS/MSI bundles have been built on
 Windows; macOS/Linux installer trust and upgrade behavior still need platform validation.
 
-Windows validation on 2026-11-30: 265 unit/component tests in 29 files, 56 Chromium browser
-tests and 10 Rust tests pass. Unit coverage is 74.96% lines / 73.86% branches overall,
-including 98.36% editor lines, 97.77% store lines and 98.78% persistence lines. Real
-service-worker and native-IPC-fixture browser checks are additional to those coverage totals.
+Authoring-batch validation: 353 unit/component tests in 37 files, 72 Chromium browser tests,
+eight focused Firefox tests, eight focused WebKit tests and 10 Rust tests pass.
+Unit coverage is 77.14% lines / 73.67% branches overall, including 98.55% editor lines,
+98.9% store lines and 98.78% persistence lines. Browser coverage is additional to those
+unit totals; synthetic native migration results are reported separately.
 
 ## Configuration
 
@@ -51,8 +52,10 @@ Unit tests (pure functions):
 
 | File | Covers |
 | --- | --- |
-| `src/lib/markdown/headingParser.test.ts` | heading extraction, slug generation |
-| `src/lib/linting/referenceParser.test.ts` | `[@sec:]`/`[@fig:]` extraction, broken/duplicate detection |
+| `src/lib/markdown/headingParser.test.ts` | AST headings, Unicode/setext/duplicate slugs, source positions and ignored code |
+| `src/lib/markdown/documentIndex.test.ts` | changed-file caching, rename/delete/revision invalidation and cancellation |
+| `src/lib/linting/referenceParser.test.ts` | standard/definition/workspace and legacy references; broken targets without false duplicate errors |
+| `src/lib/workspace/composition.test.ts` | every selected body, combined duplicate anchors, scoped definitions and excluded-target warnings |
 | `src/lib/refs/headingReferences.test.ts` | reference factory and rendering |
 | `src/lib/refs/figureReferences.test.ts` | figure reference factory and rendering |
 | `src/lib/images/imageSupport.test.ts` | figure entries and Markdown output |
@@ -117,6 +120,11 @@ keep K28 open until a separately approved installed-user migration is validated.
 | `e2e/offline.spec.ts` | real offline reload, persisted drafts, deferred updates, multi-tab refusal, failed-storage activation guard |
 | `e2e/authoring.spec.ts` | real heading/figure choices, figure validation and anchors, dialog cancel paths |
 | `e2e/editor-state.spec.ts` | independent undo and actual scroll restoration across file switches |
+| `e2e/menus.spec.ts` | outside/Escape dismissal, platform shortcuts, focus handoff and working Help |
+| `e2e/markdown-preview.spec.ts` | highlighted code, typed callout labels, Mermaid flow/sequence diagrams under production CSP |
+| `e2e/navigation.spec.ts` | grouped workspace outline, actual duplicate-heading destinations and cross-file picker/preview links |
+| `e2e/composition.spec.ts` | all-file defaults, actual clipboard and download content, retained choices and tablet dialog geometry |
+| `e2e/save.spec.ts` | whole-project folder Save, attached Ctrl+S writes, canceled pickers and non-acknowledging ZIP fallback |
 | `e2e/native-workspace.spec.ts` | native IPC fixture under production CSP, folder confirmation and failed saves; not a native picker integration test |
 
 `e2e/helpers.ts` holds `expectDialogOnTop` — every dialog assertion checks that the box is
@@ -127,6 +135,13 @@ invisible to every other test layer.
 On macOS 13 Playwright's bundled Chromium is unsupported (`Playwright does not support
 chromium on mac13`). Run `PLAYWRIGHT_CHANNEL=chrome bun run test:e2e` to use installed Google
 Chrome; CI keeps the bundled browser on Ubuntu.
+
+Set `PLAYWRIGHT_BROWSER=firefox` or `PLAYWRIGHT_BROWSER=webkit` to choose another engine;
+the default remains Chromium. Install those engines with `bunx playwright install firefox webkit`.
+CI runs the menu, editor-state and Markdown-preview specs plus the unsupported-folder ZIP
+case in each engine. `PLAYWRIGHT_CHANNEL=chrome` applies only to Chromium.
+On PowerShell, set the variable with `$env:PLAYWRIGHT_BROWSER='firefox'` before running tests.
+When using a shared browser cache, set `PLAYWRIGHT_SKIP_BROWSER_GC=1` during installation.
 
 ## Patterns
 
@@ -167,8 +182,8 @@ it('closes the menu on Escape', async () => {
 - Service-worker/update behavior is exercised in real Chromium, not counted as jsdom coverage.
   Coverage reports also include unused legacy components and subprocess-only release tooling;
   do not exclude them just to inflate the percentage.
-- E2E covers keyboard resizing but not pointer dragging, the outline panel, or keyboard navigation
-  inside menus. Add cases there before trusting those paths.
+- E2E covers keyboard resizing, workspace-outline navigation and menu keyboard interactions;
+  pointer-drag split-pane resizing still needs its own regression.
 - CI runs `bun run test`; if the suite suddenly fails only on CI with DOM errors, someone
   changed it back to bare `bun test` (Bun's runner, not Vitest).
 

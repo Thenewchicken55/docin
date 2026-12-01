@@ -6,6 +6,9 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 // Playwright's bundled Chromium needs macOS 14+; on older macOS run with
 // PLAYWRIGHT_CHANNEL=chrome to use the installed Google Chrome instead.
 const channel = process.env.PLAYWRIGHT_CHANNEL as 'chrome' | 'msedge' | undefined;
+const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(browser)) throw new Error(`Unsupported PLAYWRIGHT_BROWSER: ${browser}`);
+const device = browser === 'firefox' ? 'Desktop Firefox' : browser === 'webkit' ? 'Desktop Safari' : 'Desktop Chrome';
 
 export default defineConfig({
   testDir: './e2e',
@@ -25,11 +28,11 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'chromium',
+      name: browser,
       use: {
-        ...devices['Desktop Chrome'],
+        ...devices[device],
         viewport: { width: 1280, height: 800 },
-        ...(channel ? { channel } : {}),
+        ...(browser === 'chromium' && channel ? { channel } : {}),
       },
     },
   ],

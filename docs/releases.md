@@ -132,10 +132,20 @@ Review the remaining signing and application-identity blockers in
 
 Dependency audits run in CI. The Rust lockfile currently reports an unmaintained `chrono`
 transitive dependency (RUSTSEC-2026-0543), not a vulnerable advisory; no fixed upgrade exists.
-Track upstream before treating that warning as resolved. The web build overrides Workbox's
-`glob` to patched 14.x (which uses patched minimatch 11.x), retaining its `globSync` API.
-Remove that override once Workbox's declared dependency range incorporates the fixes; verify
-offline precache generation and the browser update tests whenever changing it.
+Track upstream before treating that warning as resolved. JavaScript audit overrides retain
+Workbox's patched `glob` 14.x, upgrade only vulnerable 7.x-10.x minimatch ranges to 11.x
+(preserving legacy 3.x/5.x APIs), use patched serialization and KaTeX, and move WDIO's
+browser downloader to 3.x to remove its vulnerable ZIP/FTP chain. WDIO remains on the
+9.x service-compatible API; the downloader requires Node 22.12+, below this project's
+Node 24 recommendation. Remove overrides when upstream ranges incorporate the fixes,
+and recheck native fixtures, rendering, offline precaching and updates.
+
+The Linux CI and release jobs prefetch the official asset GStreamer plugin using
+`.github/actions/prepare-linux-tools`. The CLI's direct download returned checksum
+mismatches on hosted runners; the GitHub CLI download matches both the release asset
+digest and Tauri CLI 2.13.0's source pin. The action verifies that exact SHA-256 before
+populating Tauri's normal cache, which the CLI verifies again. Never bypass these checks;
+review the pin and cache layout when changing Tauri or adding Linux architectures.
 
 ## Optional distribution channels
 
