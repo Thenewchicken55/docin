@@ -18,6 +18,7 @@ test('chooses a real heading and cancels without inserting a placeholder', async
   await page.getByRole('button', { name: /^References/ }).click();
   await page.getByRole('menuitem', { name: 'Heading Reference', exact: true }).click();
   await expectDialogOnTop(page);
+  await expect(page.getByRole('list', { name: 'Choose a heading' })).toBeVisible();
   const choice = page.getByRole('dialog').getByRole('button').first();
   const heading = await choice.textContent();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -16,11 +16,14 @@ import { codeMirrorShortcut, shortcutLabel } from '../../lib/shortcuts';
 import { isMarkdownPath } from '../../lib/project/format';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
+import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
 
 const MarkdownPreview = lazy(() => import('../../lib/markdown/renderer').then(module => ({ default: module.MarkdownPreview })));
 
 type MarkdownEditorProps = {
   file: DocumentFile | null;
+  index?: WorkspaceIndex;
+  onNavigate?: (href: string) => boolean;
 };
 
 function createExtensions() {
@@ -62,7 +65,7 @@ function createSettings(fontSize: number, showLineNumbers: boolean, wordWrap: bo
   ];
 }
 
-export function MarkdownEditor({ file }: MarkdownEditorProps) {
+export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps) {
   const updateFileContent = useWorkspaceStore((s) => s.updateFileContent);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
@@ -179,7 +182,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   return (
     <div className="editor-card ide-editor">
       <div className="editor-toolbar">
-        {markdownDocument ? <CollapsibleToolbar markdown={content} onInsert={handleInsert} /> : <span>Plain text</span>}
+        {markdownDocument ? <CollapsibleToolbar markdown={content} index={index} currentPath={path} onInsert={handleInsert} /> : <span>Plain text</span>}
         {markdownDocument && <div className="editor-mode-toggle">
           <button
             className={clsx('mode-btn', editorMode === 'edit' && 'active')}
@@ -213,7 +216,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
         {(visibleMode === 'preview' || visibleMode === 'split') && (
           <div className="editor-panel editor-preview-panel">
             <Suspense fallback={<p role="status">Loading preview...</p>}>
-              <MarkdownPreview content={content} className="preview-content" />
+              <MarkdownPreview content={content} className="preview-content" onNavigate={onNavigate} />
             </Suspense>
           </div>
         )}

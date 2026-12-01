@@ -72,12 +72,19 @@ then fix the doc.
 
 ## Markdown conventions (product-level)
 
-- Heading reference syntax: `[@sec:slug]`, where `slug` is produced by the slug rule below.
-- Figure reference syntax: `[@fig:N]`, where `N` is the figure number.
+- Insert standard heading links: `[Title](#slug)` locally or
+  `[Title](../other/file.md#slug)` across Markdown files. The picker searches the workspace
+  and percent-encodes path components. Links are not silently rewritten after rename/delete;
+  the reference checker reports missing documents and headings.
+- Figure links use `[Figure N: description](#figure-N)` and remain document-local.
+  Legacy `[@sec:slug]` and `[@fig:N]` tokens are still checked, but repeated valid references
+  are not errors.
 - Figure definition: an image followed by a caption line `*Figure N: description*`. The linter
   only recognises this exact shape.
-- Slug rule (shared by parser and preview): lowercase → remove everything except `a-z0-9 -` →
-  trim → collapse whitespace to `-`. Keep both implementations in sync if you change it.
+- The shared Markdown AST/GitHub slugger handles Unicode, inline formatting, setext headings,
+  duplicate suffixes and source positions; code examples are not headings.
+  Preview IDs have a per-preview sanitizer prefix to prevent DOM clobbering and collisions.
+  Source links retain ordinary Markdown fragments, not those internal DOM prefixes.
 - Snippets live in `features/markdown/snippets.ts` and return raw Markdown strings.
 
 ## Tests

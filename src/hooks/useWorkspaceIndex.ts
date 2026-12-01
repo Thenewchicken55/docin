@@ -29,6 +29,6 @@ export function useWorkspaceIndex(): WorkspaceIndex {
   return {
     documents: snapshot.revision === revision ? snapshot.documents : [],
     loading: snapshot.files !== files || snapshot.revision !== revision,
-    error: snapshot.error,
+    error: snapshot.revision === revision ? snapshot.error : null,
   };
 }

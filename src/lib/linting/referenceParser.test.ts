@@ -97,19 +97,16 @@ describe('referenceParser', () => {
       expect(errors[0].type).toBe('broken_reference');
     });
 
-    it('detects duplicate references', () => {
-      const markdown = '[@sec:intro]\n[@sec:intro]';
-      const errors = lintReferences(markdown);
-      const duplicateErrors = errors.filter((e) => e.type === 'duplicate_reference');
-      expect(duplicateErrors.length).toBeGreaterThanOrEqual(1);
+    it('allows repeated valid references in both supported syntaxes', () => {
+      expect(lintReferences('# Intro\n\n[@sec:intro] [@sec:intro]\n\n[First](#intro) [Again](#intro)')).toEqual([]);
     });
 
-    it('reports broken and duplicate same-line references without dropping occurrences', () => {
+    it('reports each broken occurrence without redundant duplicate errors', () => {
       const markdown = '[@fig:8] [@fig:8] [@sec:missing] [@sec:missing]';
       const errors = lintReferences(markdown);
 
       expect(errors.filter(error => error.type === 'broken_reference')).toHaveLength(4);
-      expect(errors.filter(error => error.type === 'duplicate_reference')).toHaveLength(2);
+      expect(errors.filter(error => error.type === 'duplicate_reference')).toHaveLength(0);
       expect(errors.every(error => error.line === 1)).toBe(true);
     });
 
@@ -122,6 +119,10 @@ describe('referenceParser', () => {
     it('handles markdown with no references', () => {
       const errors = lintReferences('# Hello\n\nNo references here.');
       expect(errors).toHaveLength(0);
+    });
+
+    it('ignores legacy and standard reference examples inside code or escaped text', () => {
+      expect(lintReferences('`[@sec:missing] [Example](#missing)`\n\n~~~md\n[@fig:99]\n[Example](#missing)\n~~~\n\n\\[@sec:escaped]')).toEqual([]);
     });
   });
 });

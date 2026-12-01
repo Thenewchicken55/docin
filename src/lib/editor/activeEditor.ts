@@ -46,20 +46,21 @@ export function attachEditorCommands(view: EditorView, path: string) {
   };
   useEditorCommands.setState({
     path,
+    revision: useWorkspaceStore.getState().workspaceRevision,
     commands: {
       undo: edit(undo),
       redo: edit(redo),
       find: find(false),
       replace: find(true),
-      navigate: (line) => {
+      navigate: (line, reveal = true) => {
         if (activeView !== view) return;
-        revealSource();
+        if (reveal) revealSource();
         const position = view.state.doc.line(Math.max(1, Math.min(view.state.doc.lines, line))).from;
         view.dispatch({
           selection: { anchor: position },
           effects: EditorView.scrollIntoView(position, { y: 'center' }),
         });
-        view.focus();
+        if (reveal || useWorkspaceStore.getState().editorMode !== 'preview') view.focus();
       },
     },
   });
@@ -69,5 +70,5 @@ export function attachEditorCommands(view: EditorView, path: string) {
 export function detachEditorCommands(view: EditorView) {
   if (activeView !== view) return;
   activeView = null;
-  useEditorCommands.setState({ path: null, commands: null, canUndo: false, canRedo: false });
+  useEditorCommands.setState({ path: null, revision: null, commands: null, canUndo: false, canRedo: false });
 }

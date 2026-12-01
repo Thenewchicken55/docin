@@ -14,6 +14,7 @@ import type { DocumentFile } from '../../types/workspace';
 import type { WorkspaceState } from '../../store/workspaceStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { FileNameForm } from '../FileNameForm';
+import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
 const OutlinePanel = lazy(() => import('./OutlinePanel').then(module => ({ default: module.OutlinePanel })));
 
 type SidebarTabsProps = {
@@ -24,8 +25,8 @@ type SidebarTabsProps = {
   onRenameFile: WorkspaceState['renameFile'];
   onDeleteFile: (path: string) => void;
   onComposeClick: () => void;
-  markdown: string;
-  onInsertReference?: (slug: string) => void;
+  index: WorkspaceIndex;
+  onNavigate: (path: string, line: number, slug: string) => void;
 };
 
 export function SidebarTabs({
@@ -36,8 +37,8 @@ export function SidebarTabs({
   onRenameFile,
   onDeleteFile,
   onComposeClick,
-  markdown,
-  onInsertReference,
+  index,
+  onNavigate,
 }: SidebarTabsProps) {
   const [activeTab, setActiveTab] = useState<'files' | 'outline'>('files');
   const projectName = useWorkspaceStore(state => state.projectName);
@@ -74,8 +75,7 @@ export function SidebarTabs({
           />
         ) : (
           <Suspense fallback={<p role="status">Loading outline...</p>}><OutlinePanel
-            markdown={markdown}
-            onInsertReference={onInsertReference}
+            index={index} selectedPath={selectedPath} onNavigate={onNavigate}
           /></Suspense>
         )}
       </div>

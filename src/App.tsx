@@ -18,6 +18,9 @@ import type { LintError } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
 import { cancelWorkspaceOverwrite, isDesktop, openDesktopWorkspace, resetWorkspaceDestination, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
 import { isMarkdownPath } from './lib/project/format';
+import { useWorkspaceIndex } from './hooks/useWorkspaceIndex';
+import { useEditorCommands } from './lib/editor/commands';
+import { resolveWorkspaceLink } from './lib/markdown/workspaceLinks';
 
 const MarkdownEditor = lazy(() => import('./components/editor/MarkdownEditor').then(module => ({ default: module.MarkdownEditor })));
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(module => ({ default: module.CommandPalette })));
@@ -32,6 +35,51 @@ function restoreWorkspaceFocus(event: Event, trigger: HTMLElement | null) {
 }
 
 function Workspace() {
+  const index = useWorkspaceIndex();
+  const [navigationError, setNavigationError] = useState<string | null>(null);
+  const pendingNavigation = useRef<{ path: string; line: number; slug: string | null; revision: number; reveal: boolean } | null>(null);
+  const applyNavigation = useCallback(() => {
+    const pending = pendingNavigation.current;
+    const runtime = useEditorCommands.getState();
+    const state = useWorkspaceStore.getState();
+    if (!pending || !runtime.commands || runtime.path !== pending.path || runtime.revision !== pending.revision) return;
+    pendingNavigation.current = null;
+    if (state.workspaceRevision !== pending.revision || state.selectedPath !== pending.path) return;
+    runtime.commands.navigate(pending.line, pending.reveal);
+    requestAnimationFrame(() => {
+      const current = useWorkspaceStore.getState();
+      if (current.workspaceRevision !== pending.revision || current.selectedPath !== pending.path) return;
+      const preview = document.querySelector<HTMLElement>('.editor-preview-panel .md-preview');
+      if (pending.slug === null) preview?.scrollTo?.({ top: 0 });
+      else {
+        const target = Array.from(preview?.querySelectorAll('h1,h2,h3,h4,h5,h6') ?? [])
+          .find(heading => heading.id === `${preview?.dataset.headingPrefix}${pending.slug}`);
+        target?.scrollIntoView?.({ block: 'center' });
+      }
+    });
+  }, []);
+  useEffect(() => useEditorCommands.subscribe(applyNavigation), [applyNavigation]);
+  const navigateHeading = useCallback((path: string, line: number, slug: string | null, reveal = true) => {
+    const state = useWorkspaceStore.getState();
+    if (!state.files.some(file => file.path === path)) {
+      setNavigationError(`Document not found: ${path}`);
+      return;
+    }
+    setNavigationError(null);
+    pendingNavigation.current = { path, line, slug, revision: state.workspaceRevision, reveal };
+    state.setSelectedPath(path);
+    applyNavigation();
+  }, [applyNavigation]);
+  const navigateLink = useCallback((href: string) => {
+    const path = useWorkspaceStore.getState().selectedPath;
+    if (!path) return false;
+    const target = resolveWorkspaceLink(href, path, index.documents);
+    if (target.kind === 'external') return false;
+    if (index.loading || index.error) setNavigationError(index.error ?? 'Wait for workspace heading indexing to finish, then try the link again.');
+    else if (target.kind === 'broken') setNavigationError(target.message);
+    else navigateHeading(target.path, target.line, target.fragment, false);
+    return true;
+  }, [index.documents, index.loading, index.error, navigateHeading]);
   const files = useWorkspaceStore((s) => s.files);
   const workspaceRevision = useWorkspaceStore((s) => s.workspaceRevision);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
@@ -79,14 +127,14 @@ function Workspace() {
     const timer = setTimeout(() => {
       if (selectedFile && isMarkdownPath(selectedFile.path)) {
         void import('./lib/linting/referenceParser').then(({ lintReferences }) => {
-          if (!disposed) setLintErrors(lintReferences(selectedFile.content));
+          if (!disposed && !index.loading) setLintErrors(lintReferences(selectedFile.content, { path: selectedFile.path, documents: index.documents }));
         }).catch(error => {
           if (!disposed) setLintErrors([{ type: 'index_error', reference: '', line: 1, message: `Reference checking could not load: ${String(error)}` }]);
         });
       } else setLintErrors([]);
     }, 800);
     return () => { disposed = true; clearTimeout(timer); };
-  }, [selectedFile, selectedFile?.content]);
+  }, [selectedFile, selectedFile?.content, index.documents, index.loading]);
 
   const [newFileOpen, setNewFileOpen] = useState(false);
   const newFileTriggerRef = useRef<HTMLElement | null>(null);
@@ -214,6 +262,9 @@ function Workspace() {
         />
         <PersistenceNotice />
         <UpdateNotice />
+        {navigationError && <div className="persistence-notice" role="alert">
+          <span>{navigationError}</span><button onClick={() => setNavigationError(null)}>Dismiss</button>
+        </div>}
         {(ioError || ioBusy || ioNotice || browserFolder || isDesktop()) && (
           <div className="persistence-notice" role={ioError ? 'alert' : 'status'}>
             <span>{ioError ?? (ioBusy ? 'Saving or opening workspace...' : ioNotice ?? (ioSession || browserFolder ? `Folder: ${ioSession?.name ?? browserFolder}` : 'Recovery copy only. Open a workspace folder or Save to create one.'))}</span>
@@ -233,7 +284,7 @@ function Workspace() {
                     onRenameFile={renameFile}
                     onDeleteFile={requestDeleteFile}
                     onComposeClick={() => setIsComposeOpen(true)}
-                    markdown={selectedFile && isMarkdownPath(selectedFile.path) ? selectedFile.content : ''}
+                    index={index} onNavigate={navigateHeading}
                   />
                 </ResizablePanel>
                 <ResizableHandle className="resize-handle" />
@@ -242,7 +293,7 @@ function Workspace() {
             <ResizablePanel id="editor" minSize="40%">
               <main className="editor-pane">
                 <Suspense fallback={<p role="status">Loading editor...</p>}>
-                  <MarkdownEditor file={selectedFile} />
+                  <MarkdownEditor file={selectedFile} index={index} onNavigate={navigateLink} />
                 </Suspense>
               </main>
             </ResizablePanel>

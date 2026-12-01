@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { insertCallout, insertSnippet } from '../../features/markdown/snippets';
 import { CALLOUT_TYPES } from '../../lib/markdown/callouts';
+import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
 import {
   ImageEntryDialog,
   ReferencePickerDialog,
@@ -36,9 +37,11 @@ type ToolbarSection = {
 type CollapsibleToolbarProps = {
   onInsert: (value: string) => void;
   markdown?: string;
+  index?: WorkspaceIndex;
+  currentPath?: string;
 };
 
-export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolbarProps) {
+export function CollapsibleToolbar({ onInsert, markdown = '', index, currentPath }: CollapsibleToolbarProps) {
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'heading' | 'figure' | 'image' | null>(null);
   const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -186,6 +189,7 @@ export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolb
       {(['heading', 'figure'] as const).map(kind => (
         <ReferencePickerDialog
           key={kind} kind={kind} markdown={markdown} onInsert={insertFromDialog}
+          index={index} currentPath={currentPath}
           open={dialog === kind} onOpenChange={open => setDialog(open ? kind : null)}
           onCloseAutoFocus={restoreDialogFocus}
         />

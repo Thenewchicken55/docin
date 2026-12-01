@@ -3,8 +3,28 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ImageEntryDialog, ReferencePickerDialog } from './ToolbarDialogs';
 import { isSafeImageSource } from '../../lib/images/imageSupport';
+import { parseHeadings } from '../../lib/markdown/headingParser';
 
 describe('ReferencePickerDialog', () => {
+  it('searches workspace paths and distinguishes duplicate heading destinations', async () => {
+    const user = userEvent.setup();
+    const onInsert = vi.fn();
+    render(<ReferencePickerDialog
+      kind="heading" markdown="# Local" currentPath="docs/local/intro.md" onInsert={onInsert}
+      index={{
+        loading: false, error: null, documents: [
+          { path: 'docs/local/intro.md', identity: 1, headings: parseHeadings('# Local') },
+          { path: 'docs/other/intro.md', identity: 2, headings: parseHeadings('# Target\n# Target') },
+        ],
+      }}
+      trigger={<button>Heading reference</button>}
+    />);
+    await user.click(screen.getByRole('button', { name: 'Heading reference' }));
+    await user.type(screen.getByLabelText('Search headings or file paths'), 'other/intro');
+    expect(screen.queryByRole('button', { name: /# Local/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'docs/other/intro.md — # Target (line 2)' }));
+    expect(onInsert).toHaveBeenCalledWith('[Target](../other/intro.md#target-1)');
+  });
   it('inserts a selected heading from the current document', async () => {
     const user = userEvent.setup();
     const onInsert = vi.fn();

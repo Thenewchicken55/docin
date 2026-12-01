@@ -1,6 +1,8 @@
 import { useId, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { parseHeadings } from '../../lib/markdown/headingParser';
+import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
+import { relativeHeadingHref } from '../../lib/markdown/workspaceLinks';
 import {
   createFigureReference,
   renderFigureReference,
@@ -14,7 +16,6 @@ import {
   extractFigureCaptions,
   isSafeImageSource,
   renderImageEntry,
-  stripFencedCodeBlocks,
 } from '../../lib/images/imageSupport';
 
 type ReferencePickerDialogProps = {
@@ -25,22 +26,29 @@ type ReferencePickerDialogProps = {
   onOpenChange?: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   onInsert: (value: string) => void;
+  index?: WorkspaceIndex;
+  currentPath?: string;
 };
 
 function escapeReferenceLabel(label: string): string {
   return label.replace(/([\\[\]*_`~])/g, '\\$1').replace(/[\r\n]+/g, ' ');
 }
 
-export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open: controlledOpen, onOpenChange, onCloseAutoFocus }: ReferencePickerDialogProps) {
+export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open: controlledOpen, onOpenChange, onCloseAutoFocus, index, currentPath }: ReferencePickerDialogProps) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
-  const setOpen = (value: boolean) => { setLocalOpen(value); onOpenChange?.(value); };
+  const setOpen = (value: boolean) => { setLocalOpen(value); if (!value) setQuery(''); onOpenChange?.(value); };
   const id = useId();
-  const headings = parseHeadings(stripFencedCodeBlocks(markdown));
+  const [query, setQuery] = useState('');
+  const headings = kind === 'heading' && !index ? parseHeadings(markdown) : [];
   const figures = extractFigureCaptions(markdown);
   const title = kind === 'heading' ? 'Choose a heading' : 'Choose a figure';
   const targets = kind === 'heading'
-    ? headings.map((heading, index) => ({
+    ? index && currentPath ? index.documents.flatMap(document => document.headings.map(heading => ({
+      key: `${document.path}:${heading.ordinal}`,
+      label: `${document.path} — ${'#'.repeat(heading.level)} ${heading.text} (line ${heading.line})`,
+      value: `[${escapeReferenceLabel(heading.text)}](${relativeHeadingHref(currentPath, document.path, heading.slug)})`,
+    }))) : headings.map((heading, index) => ({
       key: `${heading.slug}-${index}`,
       label: `${'#'.repeat(heading.level)} ${heading.text}`,
       value: renderHeadingReference(createHeadingReference(heading.slug, escapeReferenceLabel(heading.text))),
@@ -67,15 +75,22 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open:
         <Dialog.Content className="dialog-content" aria-describedby={`${id}-description`} onCloseAutoFocus={onCloseAutoFocus}>
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description id={`${id}-description`}>
-            Select an item from this document to insert its reference.
+            Select {kind === 'heading' && index ? 'a workspace heading' : 'an item from this document'} to insert its reference.
           </Dialog.Description>
+          {kind === 'heading' && index && <>
+            <label htmlFor={`${id}-search`}>Search headings or file paths</label>
+            <input id={`${id}-search`} value={query} onChange={event => setQuery(event.target.value)} />
+            {index.loading && <p role="status">Indexing Markdown headings...</p>}
+            {index.error && <p role="alert">{index.error}</p>}
+          </>}
           {targets.length ? (
             <ul aria-label={title}>
-              {targets.map(target => (
+              {targets.filter(target => target.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(target => (
                 <li key={target.key}>
                   <button
                     type="button"
                     className="secondary-button"
+                    disabled={kind === 'heading' && index?.loading}
                     onClick={() => chooseTarget(target.value)}
                   >
                     {target.label}
@@ -83,9 +98,10 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open:
                 </li>
               ))}
             </ul>
-          ) : (
-            <p role="status">No {kind === 'heading' ? 'headings' : 'figures'} are available in this document.</p>
+          ) : !(kind === 'heading' && (index?.loading || index?.error)) && (
+            <p role="status">No {kind === 'heading' ? 'headings' : 'figures'} are available in {kind === 'heading' && index ? 'this workspace' : 'this document'}.</p>
           )}
+          {query && targets.length > 0 && !targets.some(target => target.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <p role="status">No matching headings.</p>}
           <div className="dialog-actions">
             <Dialog.Close asChild>
               <button type="button" className="secondary-button" autoFocus>Cancel</button>

@@ -1,63 +1,32 @@
-import { useEffect, useState } from 'react';
-import { parseHeadings } from '../../lib/markdown/headingParser';
+import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
 
 type OutlinePanelProps = {
-  markdown: string;
-  onInsertReference?: (slug: string) => void;
+  index: WorkspaceIndex;
+  selectedPath: string | null;
+  onNavigate: (path: string, line: number, slug: string) => void;
 };
 
-export function OutlinePanel({ markdown, onInsertReference }: OutlinePanelProps) {
-  const [headings, setHeadings] = useState(parseHeadings(markdown));
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setHeadings(parseHeadings(markdown));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [markdown]);
-
-  if (headings.length === 0) {
-    return null;
-  }
-
-  const handleHeadingClick = (slug: string) => {
-    // Scroll to heading in editor (would need editor ref)
-    console.log('Navigate to heading:', slug);
-  };
-
-  const handleInsertReference = (slug: string) => {
-    if (onInsertReference) {
-      onInsertReference(slug);
-    }
-  };
-
+export function OutlinePanel({ index, selectedPath, onNavigate }: OutlinePanelProps) {
   return (
     <section className="outline-card">
-      <h3>Outline</h3>
-      <ul>
-        {headings.map(heading => (
-          <li key={`${heading.slug}-${heading.level}`} className={`level-${heading.level}`}>
-            <div className="outline-item">
-              <button
-                className="outline-link"
-                onClick={() => handleHeadingClick(heading.slug)}
-                title="Navigate to heading"
-              >
-                {heading.text}
-              </button>
-              {onInsertReference && (
-                <button
-                  className="outline-action"
-                  onClick={() => handleInsertReference(heading.slug)}
-                  title="Insert reference"
-                >
-                  @
+      <h3>Workspace outline</h3>
+      {index.loading && <p role="status">Indexing Markdown headings...</p>}
+      {index.error && <p role="alert">{index.error}</p>}
+      {!index.loading && !index.error && !index.documents.some(document => document.headings.length) && <p>No Markdown headings in this workspace.</p>}
+      {index.documents.map(document => (
+        <section key={document.path} aria-label={document.path}>
+          <h4 aria-current={document.path === selectedPath ? 'page' : undefined}>{document.path}</h4>
+          {document.headings.length ? <ul>
+            {document.headings.map(heading => (
+              <li key={heading.ordinal} className={`level-${heading.level}`}>
+                <button className="outline-link" disabled={index.loading} onClick={() => onNavigate(document.path, heading.line, heading.slug)}>
+                  {heading.text || '(Untitled heading)'}
                 </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+              </li>
+            ))}
+          </ul> : <p>No headings</p>}
+        </section>
+      ))}
     </section>
   );
 }

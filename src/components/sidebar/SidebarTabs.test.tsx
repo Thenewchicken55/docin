@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SidebarTabs } from './SidebarTabs';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { parseHeadings } from '../../lib/markdown/headingParser';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -19,7 +20,14 @@ const mockProps = {
   onRenameFile: vi.fn(() => ({ ok: true as const })),
   onDeleteFile: vi.fn(),
   onComposeClick: vi.fn(),
-  markdown: '# Heading 1\n## Heading 2',
+  index: {
+    documents: [
+      { path: 'docs/intro.md', identity: 1, headings: parseHeadings('# Introduction') },
+      { path: 'docs/guide.md', identity: 2, headings: parseHeadings('# Guide') },
+    ],
+    loading: false, error: null,
+  },
+  onNavigate: vi.fn(),
 };
 
 beforeEach(() => {
@@ -45,6 +53,9 @@ describe('SidebarTabs', () => {
 
     const outlineTab = screen.getByRole('button', { name: /outline/i });
     await user.click(outlineTab);
+    await user.click(await screen.findByRole('button', { name: 'Guide' }));
+    expect(mockProps.onNavigate).toHaveBeenCalledWith('docs/guide.md', 1, 'guide');
+    expect(screen.getByRole('region', { name: 'docs/intro.md' })).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: /explorer/i })).toBeInTheDocument();
 

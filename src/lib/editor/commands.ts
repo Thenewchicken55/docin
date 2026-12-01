@@ -5,12 +5,13 @@ type EditorCommands = {
   redo: () => boolean;
   find: () => boolean;
   replace: () => boolean;
-  navigate: (line: number) => void;
+  navigate: (line: number, reveal?: boolean) => void;
 };
 
 export const useEditorCommands = create<{
   path: string | null;
+  revision: number | null;
   commands: EditorCommands | null;
   canUndo: boolean;
   canRedo: boolean;
-}>(() => ({ path: null, commands: null, canUndo: false, canRedo: false }));
+}>(() => ({ path: null, revision: null, commands: null, canUndo: false, canRedo: false }));

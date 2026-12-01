@@ -5,16 +5,21 @@ import { MarkdownPreview } from './renderer';
 describe('MarkdownPreview reference targets', () => {
   it('renders canonical duplicate and Unicode anchors without exposing clobbering IDs', () => {
     render(<MarkdownPreview content={'# **Über** 世界\n\n# Same\n\n# Same\n\n# location\n\n[Jump](#same-1)'} />);
-    expect(screen.getAllByRole('heading').map(heading => heading.id)).toEqual([
-      'user-content-über-世界', 'user-content-same', 'user-content-same-1', 'user-content-location',
+    const headings = screen.getAllByRole('heading');
+    const prefix = headings[0].closest('[data-heading-prefix]')!.getAttribute('data-heading-prefix')!;
+    expect(prefix).toMatch(/^user-content-/);
+    expect(headings.map(heading => heading.id.slice(prefix.length))).toEqual([
+      'über-世界', 'same', 'same-1', 'location',
     ]);
-    expect(screen.getByRole('link', { name: 'Jump' })).toHaveAttribute('href', '#user-content-same-1');
+    expect(screen.getByRole('link', { name: 'Jump' })).toHaveAttribute('href', `#${headings[2].id}`);
   });
   it('updates heading anchors when the displayed heading is edited', () => {
     const { rerender } = render(<MarkdownPreview content="# Before" />);
-    expect(screen.getByRole('heading', { name: 'Before' })).toHaveAttribute('id', 'user-content-before');
+    const before = screen.getByRole('heading', { name: 'Before' });
+    const prefix = before.closest('[data-heading-prefix]')!.getAttribute('data-heading-prefix')!;
+    expect(before).toHaveAttribute('id', `${prefix}before`);
     rerender(<MarkdownPreview content="# After" />);
-    expect(screen.getByRole('heading', { name: 'After' })).toHaveAttribute('id', 'user-content-after');
+    expect(screen.getByRole('heading', { name: 'After' })).toHaveAttribute('id', `${prefix}after`);
   });
 
   it('provides figure anchors and keeps fragment links in the current document', () => {

@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm';
 import type rehypeHighlight from 'rehype-highlight';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Components } from 'react-markdown';
-import { Children, cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { remarkHeadingIds } from './headingParser';
 import { CALLOUT_TYPES, remarkCallouts } from './callouts';
 import { MermaidDiagram } from './MermaidDiagram';
@@ -51,12 +51,6 @@ const components: Components = {
   code: ({ className, children, node: _node, ...props }) => (
     <code className={className ?? 'md-inline-code'} {...props}>{children}</code>
   ),
-  a: ({ href, children, node: _node, ...props }) => {
-    const external = !href?.startsWith('#');
-    return (
-      <a href={href?.startsWith('#') && !/^#figure-\d+$/.test(href) ? `#user-content-${href.slice(1)}` : href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} {...props}>{children}</a>
-    );
-  },
   blockquote: ({ children, className, node: _node, ...props }) => {
     const attributes = props as typeof props & { 'data-callout-type'?: unknown; dataCalloutType?: unknown };
     const typeValue = attributes['data-callout-type'] ?? attributes.dataCalloutType;
@@ -76,10 +70,35 @@ const components: Components = {
 type MarkdownPreviewProps = {
   content: string;
   className?: string;
+  onNavigate?: (href: string) => boolean;
 };
 
-export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
+export function MarkdownPreview({ content, className, onNavigate }: MarkdownPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const prefix = `user-content-${useId().replace(/:/g, '')}-`;
+  const previewComponents = useMemo<Components>(() => ({
+    ...components,
+    a: ({ href, children, node: _node, ...props }) => {
+      const local = href?.startsWith('#');
+      const destination = local && !/^#figure-\d+$/.test(href!) ? `#${prefix}${href!.slice(1)}` : href;
+      return <a
+        {...props} href={destination} target={!local ? '_blank' : undefined} rel={!local ? 'noopener noreferrer' : undefined}
+        onClick={event => {
+          if (!href || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (local) {
+            try {
+              const id = decodeURIComponent(destination!.slice(1));
+              if (Array.from(containerRef.current?.querySelectorAll('[id]') ?? []).some(element => element.id === id)) return;
+            } catch {
+              if (onNavigate?.(href)) event.preventDefault();
+              return;
+            }
+          }
+          if (onNavigate?.(href)) event.preventDefault();
+        }}
+      >{children}</a>;
+    },
+  }), [prefix, onNavigate]);
   const [highlight, setHighlight] = useState<typeof rehypeHighlight | null>(null);
   const [highlightError, setHighlightError] = useState(false);
   const hasHighlightableFence = [...content.matchAll(/^[ \t]*(?:```|~~~)[ \t]*([^\s`~]*)/gm)]
@@ -105,15 +124,15 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
   }, [content]);
 
   return (
-    <div ref={containerRef} className={`md-preview ${className ?? ''}`}>
+    <div ref={containerRef} data-heading-prefix={prefix} className={`md-preview ${className ?? ''}`}>
       {highlightError && <p role="status">Syntax highlighting could not load; code is shown as plain text.</p>}
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkCallouts, remarkHeadingIds]}
         rehypePlugins={[
-          [rehypeSanitize, markdownSchema],
+          [rehypeSanitize, { ...markdownSchema, clobberPrefix: prefix }],
           ...(highlight ? [highlight] : []),
         ]}
-        components={components}
+        components={previewComponents}
       >
         {content}
       </ReactMarkdown>

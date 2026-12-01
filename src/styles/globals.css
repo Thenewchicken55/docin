@@ -1126,6 +1126,22 @@ button {
   gap: 1px;
 }
 
+.outline-card h4 {
+  margin: 12px 0 4px;
+  font: 12px var(--font-mono);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.outline-card h4[aria-current] {
+  color: var(--accent);
+}
+
+.outline-card p {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .outline-card li.level-2 {
   padding-left: 16px;
 }
@@ -1148,6 +1164,8 @@ button {
   color: var(--text-secondary);
   border-radius: 3px;
   transition: background 0.1s, color 0.1s;
+  width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .outline-link:hover {
