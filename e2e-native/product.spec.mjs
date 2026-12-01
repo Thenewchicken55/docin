@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const destination = resolve(process.env.PRODUCT_PROJECT_DIRECTORY);
 const reportDirectory = resolve(process.env.PRODUCT_REPORT_DIRECTORY);
@@ -45,9 +46,10 @@ async function selectNativeFolder() {
   }, { timeoutMsg: 'The real native folder picker did not open.' });
   execFileSync('xdotool', ['windowfocus', '--sync', window]);
   execFileSync('xdotool', ['key', '--clearmodifiers', 'ctrl+l']);
-  execFileSync('xdotool', ['type', '--clearmodifiers', '--', destination]);
-  execFileSync('xdotool', ['key', '--clearmodifiers', 'Return']);
-  execFileSync('xdotool', ['key', '--clearmodifiers', 'alt+s']);
+  const result = execFileSync('python3', [
+    fileURLToPath(new URL('./select-linux-folder.py', import.meta.url)), destination,
+  ], { encoding: 'utf8', timeout: 35000 });
+  writeFileSync(join(reportDirectory, 'native-picker.json'), result);
 }
 
 describe('unmodified packaged Docin product', () => {
