@@ -92,8 +92,10 @@ test('restores independent undo and scroll after switching documents', async ({ 
   await page.locator('.cm-content').focus();
   await page.keyboard.insertText('First edit');
   await page.locator('.cm-scroller').hover();
-  await page.mouse.wheel(0, 3000);
-  // Firefox clamps large wheel deltas; the invariant is restoration of the actual offset.
+  // Wheel inertia must not change the expected viewport during the file switch.
+  await page.locator('.cm-scroller').evaluate(element => {
+    element.scrollTo({ top: 3000, behavior: 'instant' });
+  });
   await expect.poll(() => page.locator('.cm-scroller').evaluate(element => element.scrollTop)).toBeGreaterThan(500);
   const scroll = await page.locator('.cm-scroller').evaluate(element => element.scrollTop);
   await page.locator('.tree-name').getByText('second.md', { exact: true }).click();
