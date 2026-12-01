@@ -12,29 +12,77 @@ import {
   type ProjectFileEntry,
 } from './format';
 
-type WritableLike = {
+export type WritableLike = {
   write: (data: string) => Promise<void>;
   close: () => Promise<void>;
+  abort?: () => Promise<void>;
 };
 
-type FileHandleLike = {
+export type FileHandleLike = {
+  kind: 'file';
+  name: string;
+  getFile: () => Promise<File>;
   createWritable: () => Promise<WritableLike>;
 };
 
-type DirectoryHandleLike = {
+export type DirectoryHandleLike = {
+  kind: 'directory';
+  name: string;
   getDirectoryHandle: (
     name: string,
     options?: { create?: boolean }
   ) => Promise<DirectoryHandleLike>;
   getFileHandle: (name: string, options?: { create?: boolean }) => Promise<FileHandleLike>;
+  values: () => AsyncIterableIterator<DirectoryHandleLike | FileHandleLike>;
+  removeEntry: (name: string) => Promise<void>;
+  queryPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>;
+  requestPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>;
 };
 
-type DirectoryPickerWindow = Window & {
+export type DirectoryPickerWindow = Window & {
   showDirectoryPicker?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<DirectoryHandleLike>;
 };
 
 export function canWriteToFolder(): boolean {
   return typeof (window as DirectoryPickerWindow).showDirectoryPicker === 'function';
+}
+
+export async function readProjectDirectory(): Promise<ProjectFileEntry[] | null> {
+  const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
+  if (!picker) throw new ProjectImportError('Directory selection is unavailable. Choose a project ZIP instead.');
+  let root: DirectoryHandleLike;
+  try {
+    root = await picker({ mode: 'read' });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return null;
+    throw error;
+  }
+  const entries: ProjectFileEntry[] = [];
+  let count = 0;
+  let total = 0;
+  const visit = async (directory: DirectoryHandleLike, prefix: string) => {
+    for await (const handle of directory.values()) {
+      if (++count > MAX_PROJECT_ENTRIES) {
+        throw new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`);
+      }
+      if (!handle.name || /[/\\]/.test(handle.name) || handle.name === '.' || handle.name === '..') {
+        throw new ProjectImportError('The selected folder contains an invalid entry name.');
+      }
+      const path = `${prefix}${handle.name}`;
+      if (handle.kind === 'directory') {
+        if (path === 'docs' || prefix.startsWith('docs/')) await visit(handle, `${path}/`);
+      } else if (isProjectEntryPath(path)) {
+        const file = await handle.getFile();
+        const limit = path === PROJECT_METADATA_FILE ? MAX_METADATA_BYTES : MAX_FILE_BYTES;
+        if (file.size > limit) throw new ProjectImportError(`${path} exceeds the ${limit / 1_000_000} MB file limit.`);
+        total += file.size;
+        if (total > MAX_PROJECT_BYTES) throw new ProjectImportError('The project is larger than the 25 MB import limit.');
+        entries.push({ path, text: await file.text() });
+      }
+    }
+  };
+  await visit(root, '');
+  return entries;
 }
 
 export function slugifyProjectName(name: string): string {

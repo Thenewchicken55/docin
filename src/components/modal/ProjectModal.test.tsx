@@ -44,6 +44,35 @@ afterEach(() => {
 });
 
 describe('ProjectModal', () => {
+  it('configures the mounted directory input and imports all folder files before resetting it', async () => {
+    const user = userEvent.setup();
+    render(<ProjectModal mode="import" onClose={vi.fn()} />);
+    const input = screen.getByLabelText<HTMLInputElement>('Project folder');
+    expect(input).toHaveAttribute('webkitdirectory', '');
+    expect(input).toHaveAttribute('directory', '');
+    const text = '# Literal\n<b>plain text</b>';
+    const entries = [
+      ...projectEntries.slice(0, 1).map(entry => ({
+        ...entry,
+        text: JSON.stringify({ schemaVersion: 1, app: 'docin', name: 'Folder docs', files: [{ path: 'docs/nested/guide.md' }, { path: 'docs/raw.TXT' }] }),
+      })),
+      { path: 'docs/nested/guide.md', text: '# Nested' },
+      { path: 'docs/raw.TXT', text },
+    ];
+    const files = entries.map(entry => {
+      const file = new File([entry.text], entry.path.split('/').pop()!);
+      Object.defineProperty(file, 'webkitRelativePath', { value: `folder-project/${entry.path}` });
+      return file;
+    });
+    await user.upload(input, files);
+    expect(await screen.findByText(/Folder docs/)).toBeInTheDocument();
+    expect(input.value).toBe('');
+    await user.upload(input, files);
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    expect(useWorkspaceStore.getState().files.map(file => file.path)).toEqual(['docs/nested/guide.md', 'docs/raw.TXT']);
+    expect(useWorkspaceStore.getState().files[1].content).toBe(text);
+  });
+
   it('downloads a zip containing project.json and the documents', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

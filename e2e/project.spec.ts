@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { MAX_PROJECT_ENTRIES } from '../src/lib/project/format';
 import { chooseMenuItem, expectDialogOnTop, openMenu, startFresh } from './helpers';
 
@@ -53,6 +55,43 @@ test.describe('project export', () => {
 });
 
 test.describe('project import', () => {
+  test('imports an actual selected directory and exports nested Markdown and plain text intact', async ({ page }, testInfo) => {
+    const folder = testInfo.outputPath('folder-project');
+    await mkdir(join(folder, 'docs', 'nested'), { recursive: true });
+    const text = '# Literal text\n<b>Do not interpret this</b>\n```js\nalert(1)\n```';
+    await writeFile(join(folder, 'project.json'), JSON.stringify({
+      schemaVersion: 1, app: 'docin', name: 'Folder round trip',
+      files: [{ path: 'docs/nested/guide.md' }, { path: 'docs/raw.TXT' }],
+    }));
+    await writeFile(join(folder, 'docs', 'nested', 'guide.md'), '# Nested guide');
+    await writeFile(join(folder, 'docs', 'raw.TXT'), text);
+    await page.evaluate(() => { Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true }); });
+    await openMenu(page, 'File');
+    await chooseMenuItem(page, /Import Project/);
+    await expect(page.getByLabel('Project folder')).toHaveAttribute('webkitdirectory', '');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Choose folder...' }).click();
+      await (await chooser).setFiles(folder);
+      await expect(page.getByRole('dialog')).toContainText('Folder round trip');
+    }
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.locator('.tree-name').getByText('raw.TXT', { exact: true })).toBeVisible();
+    await openMenu(page, 'File');
+    await chooseMenuItem(page, /Export Project/);
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download .zip', exact: true }).click();
+    const download = await downloading;
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    const archive = unzipSync(await readFile(path!));
+    expect(strFromU8(archive['docs/raw.TXT'])).toBe(text);
+    expect(strFromU8(archive['docs/nested/guide.md'])).toBe('# Nested guide');
+    expect(JSON.parse(strFromU8(archive['project.json'])).files).toEqual([
+      { path: 'docs/nested/guide.md' }, { path: 'docs/raw.TXT' },
+    ]);
+  });
+
   for (const identicalContent of [false, true]) {
     test(`replaces the active editor without restoring old undo (identical content: ${identicalContent})`, async ({ page }) => {
       const importedContent = '# Replacement\n\nImported at the same path.';

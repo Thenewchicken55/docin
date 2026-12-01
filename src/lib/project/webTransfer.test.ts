@@ -5,6 +5,7 @@ import {
   downloadProjectZip,
   projectEntriesToZip,
   readProjectFolder,
+  readProjectDirectory,
   readProjectZip,
   slugifyProjectName,
   writeProjectToFolder,
@@ -70,6 +71,43 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   installPicker(undefined);
+});
+
+describe('directory picker import', () => {
+  const file = (name: string, text: string) => ({
+    kind: 'file', name, getFile: async () => new File([text], name),
+  });
+  const directory = (name: string, children: unknown[]) => ({
+    kind: 'directory', name, async *values() { yield* children; },
+  });
+
+  it('reads nested project documents locally and skips unrelated directories', async () => {
+    const ignored = { kind: 'directory', name: '.git', values: vi.fn(() => { throw new Error('Must not inspect .git'); }) };
+    const picker = vi.fn(async () => directory('project', [
+      file('project.json', entries[0].text),
+      directory('docs', [directory('nested', [file('guide.md', '# Guide')]), file('raw.TXT', '<b>literal</b>')]),
+      ignored,
+      file('unrelated.txt', 'Not in docs'),
+    ]));
+    installPicker(picker);
+    expect(await readProjectDirectory()).toEqual([
+      entries[0], { path: 'docs/nested/guide.md', text: '# Guide' }, { path: 'docs/raw.TXT', text: '<b>literal</b>' },
+    ]);
+    expect(picker).toHaveBeenCalledWith({ mode: 'read' });
+    expect(ignored.values).not.toHaveBeenCalled();
+  });
+
+  it('treats cancellation as cancellation but surfaces denied permission', async () => {
+    installPicker(async () => { throw new DOMException('Cancelled', 'AbortError'); });
+    expect(await readProjectDirectory()).toBeNull();
+    installPicker(async () => { throw new DOMException('Denied', 'NotAllowedError'); });
+    await expect(readProjectDirectory()).rejects.toThrow('Denied');
+  });
+
+  it('bounds directory entries before reading ignored files', async () => {
+    installPicker(async () => directory('project', Array.from({ length: MAX_PROJECT_ENTRIES + 1 }, (_, index) => file(`${index}.bin`, ''))));
+    await expect(readProjectDirectory()).rejects.toThrow(/more than 2000 entries/);
+  });
 });
 
 describe('slugifyProjectName', () => {

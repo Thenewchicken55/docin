@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -14,6 +14,7 @@ import {
   canWriteToFolder,
   downloadProjectZip,
   readProjectFolder,
+  readProjectDirectory,
   readProjectZip,
   writeProjectToFolder,
 } from '../../lib/project/webTransfer';
@@ -46,13 +47,8 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const zipInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement>(null);
-  const folderSupported = isDesktop() || 'webkitdirectory' in document.createElement('input');
-
-  useEffect(() => {
-    folderInputRef.current?.setAttribute('webkitdirectory', '');
-    folderInputRef.current?.setAttribute('directory', '');
-  }, []);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const folderSupported = isDesktop() || canWriteToFolder() || 'webkitdirectory' in document.createElement('input');
 
   const settings: ProjectSettings = {
     theme,
@@ -125,9 +121,9 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
   };
 
   const handleFolderChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = event.target.files;
+    const chosen = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (chosen && chosen.length > 0) void acceptEntries(readProjectFolder(chosen));
+    if (chosen.length > 0) void acceptEntries(readProjectFolder(chosen));
   };
 
   const handleImport = async () => {
@@ -153,7 +149,7 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
           <Dialog.Title>{isExport ? 'Export Project' : 'Import Project'}</Dialog.Title>
           <Dialog.Description className="project-description">
             {isExport
-              ? `Writes project.json and ${fileCount} Markdown file${fileCount === 1 ? '' : 's'} into a folder or a .zip download.`
+              ? `Writes project.json and ${fileCount} document${fileCount === 1 ? '' : 's'} (Markdown or plain text) into a folder or a .zip download.`
               : 'Reads a folder or .zip that contains project.json and a docs/ folder.'}
           </Dialog.Description>
 
@@ -186,6 +182,8 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
                   onClick={() => {
                     if (isDesktop()) {
                       void acceptEntries(readNativeProjectFolder());
+                    } else if (canWriteToFolder()) {
+                      void acceptEntries(readProjectDirectory());
                     } else {
                       folderInputRef.current?.click();
                     }
@@ -205,17 +203,25 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
                   ref={zipInputRef}
                   type="file"
                   accept=".zip,application/zip"
+                  aria-label="Project ZIP"
                   className="visually-hidden"
                   onChange={handleZipChange}
                 />
                 <input
-                  ref={folderInputRef}
+                  ref={input => {
+                    folderInputRef.current = input;
+                    input?.setAttribute('webkitdirectory', '');
+                    input?.setAttribute('directory', '');
+                  }}
                   type="file"
+                  aria-label="Project folder"
+                  multiple
                   className="visually-hidden"
                   onChange={handleFolderChange}
                 />
               </div>
               {!folderSupported && <p className="project-description">Folder import is unavailable in this browser. Choose a project ZIP instead.</p>}
+              <p className="project-description">Your browser may call folder selection &quot;upload&quot;. Import is processed locally; no files are sent to a server.</p>
 
               {preview && (
                 <>
