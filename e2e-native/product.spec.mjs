@@ -32,9 +32,9 @@ async function expectText(selector, text) {
 async function selectNativeFolder() {
   let window;
   await browser.waitUntil(() => {
+    // Portal chooser titles can be empty, unlike their stable GTK application class.
     const result = spawnSync('xdotool', [
-      'search', '--onlyvisible', '--name',
-      '^(Select Folder|Select folder|Select a folder|Open Folder|Open folder)$',
+      'search', '--onlyvisible', '--class', '^[Xx]dg-desktop-portal-gtk$',
     ], { encoding: 'utf8' });
     if (result.error) throw result.error;
     if (result.status !== 0 && result.status !== 1) throw new Error(result.stderr);

@@ -25,7 +25,7 @@ export const config = {
     if (!passed) {
       const directory = process.env.PRODUCT_REPORT_DIRECTORY;
       writeFileSync(join(directory, 'failure.txt'), await $('body').getText());
-      const found = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '.'], { encoding: 'utf8' });
+      const found = spawnSync('xdotool', ['search', '--onlyvisible', '--class', '.'], { encoding: 'utf8' });
       if (found.error) throw found.error;
       const windows = found.stdout.trim().split('\n').filter(Boolean).map(id => ({
         id,
