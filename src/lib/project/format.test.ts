@@ -4,6 +4,8 @@ import {
   MAX_METADATA_BYTES,
   MAX_PROJECT_FILES,
   ProjectImportError,
+  isDocumentPath,
+  isMarkdownPath,
   normalizeProjectPath,
   parseProject,
   planFileMerge,
@@ -32,6 +34,16 @@ function metadata(overrides: Record<string, unknown> = {}): ProjectFileEntry {
 }
 
 describe('normalizeProjectPath', () => {
+  it('distinguishes Markdown from supported plain text without dropping text on project round trips', () => {
+    expect(isMarkdownPath('docs/README.MD')).toBe(true);
+    expect(isMarkdownPath('docs/guide.Markdown')).toBe(true);
+    expect(isMarkdownPath('docs/raw.TXT')).toBe(false);
+    expect(isDocumentPath('docs/raw.TXT')).toBe(true);
+    expect(isDocumentPath('docs/source.ts')).toBe(false);
+    const text = { path: 'docs/raw.TXT', name: 'raw.TXT', content: '# Not a heading\n\n<b>literal</b>\n```js\nalert(1)\n```' };
+    expect(parseProject(serializeProject({ name: 'Mixed', files: [...files, text], selectedPath: text.path, settings })).files).toEqual([...files, text]);
+  });
+
   it('accepts markdown under docs/', () => {
     expect(normalizeProjectPath('docs/intro.md')).toBe('docs/intro.md');
     expect(normalizeProjectPath('./docs/notes.markdown')).toBe('docs/notes.markdown');
@@ -266,7 +278,7 @@ describe('serializeProject / parseProject', () => {
   });
 
   it('rejects a project with no markdown files', () => {
-    expect(() => parseProject([metadata()])).toThrow(/no Markdown files/);
+    expect(() => parseProject([metadata()])).toThrow(/no supported documents/);
   });
 });
 

@@ -13,6 +13,7 @@ import { useEditorCommands } from '../../lib/editor/commands';
 import { attachEditorCommands, detachEditorCommands, refreshEditorHistory } from '../../lib/editor/activeEditor';
 import { searchFeedback } from '../../lib/editor/searchFeedback';
 import { codeMirrorShortcut, shortcutLabel } from '../../lib/shortcuts';
+import { isMarkdownPath } from '../../lib/project/format';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
 
@@ -29,7 +30,6 @@ function createExtensions() {
     indentOnInput(),
     bracketMatching(),
     foldGutter(),
-    markdown(),
     search({ top: true }),
     searchFeedback,
     keymap.of([
@@ -85,15 +85,18 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const path = file?.path;
   const identity = path === undefined ? undefined : fileIds[path] ?? path;
   const content = file?.content ?? '';
+  const markdownDocument = path !== undefined && isMarkdownPath(path);
+  const visibleMode = markdownDocument ? editorMode : 'edit';
   const settings = useMemo(
     () => [
       ...createSettings(fontSize, showLineNumbers, wordWrap, resolvedTheme === 'dark'),
+      ...(markdownDocument ? [markdown()] : []),
       EditorView.updateListener.of(update => {
         if (update.docChanged && path) updateFileContent(path, update.state.doc.toString());
         refreshEditorHistory(update.view);
       }),
     ],
-    [fontSize, showLineNumbers, wordWrap, resolvedTheme, path, updateFileContent]
+    [fontSize, showLineNumbers, wordWrap, resolvedTheme, path, markdownDocument, updateFileContent]
   );
 
   useEffect(() => {
@@ -176,8 +179,8 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   return (
     <div className="editor-card ide-editor">
       <div className="editor-toolbar">
-        <CollapsibleToolbar markdown={content} onInsert={handleInsert} />
-        <div className="editor-mode-toggle">
+        {markdownDocument ? <CollapsibleToolbar markdown={content} onInsert={handleInsert} /> : <span>Plain text</span>}
+        {markdownDocument && <div className="editor-mode-toggle">
           <button
             className={clsx('mode-btn', editorMode === 'edit' && 'active')}
             onClick={() => setEditorMode('edit')}
@@ -199,15 +202,15 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
           >
             Preview
           </button>
-        </div>
+        </div>}
       </div>
 
-      <div className={clsx('editor-split', `mode-${editorMode}`)}>
-        <div className="editor-panel editor-source-panel" hidden={editorMode === 'preview'}>
+      <div className={clsx('editor-split', `mode-${visibleMode}`)}>
+        <div className="editor-panel editor-source-panel" hidden={visibleMode === 'preview'}>
           <div ref={editorContainerRef} className="cm-editor-container" />
         </div>
 
-        {(editorMode === 'preview' || editorMode === 'split') && (
+        {(visibleMode === 'preview' || visibleMode === 'split') && (
           <div className="editor-panel editor-preview-panel">
             <Suspense fallback={<p role="status">Loading preview...</p>}>
               <MarkdownPreview content={content} className="preview-content" />

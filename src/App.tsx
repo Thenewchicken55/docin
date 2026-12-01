@@ -17,6 +17,7 @@ import { useResolvedTheme } from './hooks/useResolvedTheme';
 import { lintReferences } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
 import { isDesktop, openDesktopWorkspace, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
+import { isMarkdownPath } from './lib/project/format';
 
 const MarkdownEditor = lazy(() => import('./components/editor/MarkdownEditor').then(module => ({ default: module.MarkdownEditor })));
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(module => ({ default: module.CommandPalette })));
@@ -72,9 +73,9 @@ function Workspace() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (selectedFile) {
+      if (selectedFile && isMarkdownPath(selectedFile.path)) {
         setLintErrors(lintReferences(selectedFile.content));
-      }
+      } else setLintErrors([]);
     }, 800);
     return () => clearTimeout(timer);
   }, [selectedFile, selectedFile?.content]);
@@ -172,7 +173,7 @@ function Workspace() {
     onOpenHelp: () => setHelpSection('shortcuts'),
   });
 
-  const lintCount = lintErrors.length;
+  const lintCount = selectedFile && isMarkdownPath(selectedFile.path) ? lintErrors.length : 0;
 
   return (
     <>
@@ -210,7 +211,7 @@ function Workspace() {
                     onRenameFile={renameFile}
                     onDeleteFile={requestDeleteFile}
                     onComposeClick={() => setIsComposeOpen(true)}
-                    markdown={selectedFile?.content ?? ''}
+                    markdown={selectedFile && isMarkdownPath(selectedFile.path) ? selectedFile.content : ''}
                   />
                 </ResizablePanel>
                 <ResizableHandle className="resize-handle" />

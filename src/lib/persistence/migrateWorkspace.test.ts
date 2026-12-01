@@ -20,6 +20,22 @@ const valid = {
 };
 
 describe('normalizeWorkspace', () => {
+  it('preserves plain text and its dirty state while pruning it only from composition selection', () => {
+    const text = { path: 'docs/raw.TXT', name: 'raw.TXT', content: '# Literal\n<script>literal</script>' };
+    const state = normalizeWorkspace({
+      ...valid,
+      files: [...valid.files, text],
+      selectedPath: text.path,
+      dirtyPaths: [text.path],
+      compositionPaths: [text.path, 'docs/a.md', 'docs/gone.md'],
+    });
+    expect(state.files).toContainEqual(text);
+    expect(state.selectedPath).toBe(text.path);
+    expect(state.dirtyPaths).toEqual([text.path]);
+    expect(state.compositionPaths).toEqual(['docs/a.md']);
+    expect(normalizeWorkspace({ files: [text, ...valid.files] }).compositionPaths).toEqual(['docs/a.md', 'docs/b.md']);
+  });
+
   it('restores per-file recovery status while filtering unknown paths and invalid timestamps', () => {
     const state = normalizeWorkspace({
       ...valid,

@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../store/workspaceStore';
 import { useEditorCommands } from '../lib/editor/commands';
 import { shortcutLabel } from '../lib/shortcuts';
 import type { HelpSection } from './HelpDialog';
+import { isMarkdownPath } from '../lib/project/format';
 
 type MenuBarProps = {
   onNewFile?: () => void;
@@ -45,6 +46,7 @@ export function MenuBar({
   const autoSave = useWorkspaceStore((s) => s.autoSave);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
   const { commands, canUndo, canRedo } = useEditorCommands();
+  const markdownSelected = isMarkdownPath(selectedPath ?? '');
 
   const close = () => setActiveMenu(null);
 
@@ -77,9 +79,9 @@ export function MenuBar({
     view: {
       label: 'View',
       items: [
-        { label: 'Edit Mode', shortcut: shortcutLabel('edit'), checked: editorMode === 'edit', action: () => { setEditorMode('edit'); close(); } },
-        { label: 'Preview Mode', shortcut: shortcutLabel('preview'), checked: editorMode === 'preview', action: () => { setEditorMode('preview'); close(); } },
-        { label: 'Split Mode', shortcut: shortcutLabel('split'), checked: editorMode === 'split', action: () => { setEditorMode('split'); close(); } },
+        { label: 'Edit Mode', shortcut: shortcutLabel('edit'), checked: markdownSelected && editorMode === 'edit', disabled: !markdownSelected, action: () => { setEditorMode('edit'); close(); } },
+        { label: 'Preview Mode', shortcut: shortcutLabel('preview'), checked: markdownSelected && editorMode === 'preview', disabled: !markdownSelected, action: () => { setEditorMode('preview'); close(); } },
+        { label: 'Split Mode', shortcut: shortcutLabel('split'), checked: markdownSelected && editorMode === 'split', disabled: !markdownSelected, action: () => { setEditorMode('split'); close(); } },
         { label: 'separator', separator: true, action: () => {} },
         { label: 'Toggle Sidebar', shortcut: shortcutLabel('sidebar'), disabled: !onToggleSidebar, action: () => { onToggleSidebar?.(); close(); } },
         { label: 'Toggle Line Numbers', action: () => { toggleLineNumbers(); close(); } },

@@ -6,6 +6,23 @@ beforeEach(() => {
 });
 
 describe('workspaceStore', () => {
+  it('keeps plain-text documents but never selects them for Markdown composition', () => {
+    const files = [
+      { path: 'docs/guide.md', name: 'guide.md', content: '# Guide' },
+      { path: 'docs/raw.TXT', name: 'raw.TXT', content: '# Literal' },
+    ];
+    const state = useWorkspaceStore.getState();
+    state.replaceWorkspace(files, files[1].path);
+    expect(useWorkspaceStore.getState().files).toEqual(files);
+    expect(useWorkspaceStore.getState().compositionPaths).toEqual([files[0].path]);
+    state.setCompositionPaths([files[1].path, files[0].path, 'docs/missing.md']);
+    state.toggleCompositionPath(files[1].path);
+    expect(useWorkspaceStore.getState().compositionPaths).toEqual([files[0].path]);
+    state.renameFile(files[0].path, 'guide.txt');
+    expect(useWorkspaceStore.getState().compositionPaths).toEqual([]);
+    expect(useWorkspaceStore.getState().files[0].content).toBe('# Guide');
+  });
+
   it('marks only the requested file saved without clearing another file', () => {
     const [first, second] = useWorkspaceStore.getState().files;
     useWorkspaceStore.getState().updateFileContent(first.path, '# First edit');

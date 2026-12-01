@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DocumentFile } from '../types/workspace';
 import { starterFiles } from '../lib/files/workspace';
-import { normalizeProjectPath, planFileMerge, PROJECT_FILES_PREFIX, stripRelativePrefix, type MergeResult, type ProjectSettings } from '../lib/project/format';
+import { isMarkdownPath, normalizeProjectPath, planFileMerge, PROJECT_FILES_PREFIX, stripRelativePrefix, type MergeResult, type ProjectSettings } from '../lib/project/format';
 import { createSafeStorage, PERSIST_KEY } from '../lib/persistence/storage';
 import {
   WORKSPACE_SCHEMA_VERSION,
@@ -155,7 +155,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             fileIds: { ...fileIds, [newPath]: id ?? ++nextFileId },
             savedAtByPath: savedAt ? { ...savedAtByPath, [newPath]: savedAt } : savedAtByPath,
             selectedPath: state.selectedPath === oldPath ? newPath : state.selectedPath,
-            compositionPaths: state.compositionPaths.map(path => path === oldPath ? newPath : path),
+            compositionPaths: state.compositionPaths.map(path => path === oldPath ? newPath : path).filter(isMarkdownPath),
             dirtyPaths: [...state.dirtyPaths.filter(path => path !== oldPath), newPath],
             pendingDeletions: [...new Set([...state.pendingDeletions, oldPath])],
             isDirty: true,
@@ -205,9 +205,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       toggleLineNumbers: () => set(state => ({ showLineNumbers: !state.showLineNumbers })),
       toggleWordWrap: () => set(state => ({ wordWrap: !state.wordWrap })),
       toggleAutoSave: () => set(state => ({ autoSave: !state.autoSave })),
-      setCompositionPaths: (paths) => set({ compositionPaths: paths }),
+      setCompositionPaths: (paths) => set(state => ({
+        compositionPaths: paths.filter(path => isMarkdownPath(path) && state.files.some(file => file.path === path)),
+      })),
       toggleCompositionPath: (path) =>
-        set(state => ({
+        set(state => !isMarkdownPath(path) || !state.files.some(file => file.path === path) ? state : ({
           compositionPaths: state.compositionPaths.includes(path)
             ? state.compositionPaths.filter(p => p !== path)
             : [...state.compositionPaths, path],
@@ -221,7 +223,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             selectedPath && files.some(f => f.path === selectedPath)
               ? selectedPath
               : files[0]?.path ?? null,
-          compositionPaths: files.map(f => f.path),
+          compositionPaths: files.filter(file => isMarkdownPath(file.path)).map(f => f.path),
           projectName: projectName?.trim() || state.projectName,
           isDirty: false,
           dirtyPaths: [],

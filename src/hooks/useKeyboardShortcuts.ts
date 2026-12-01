@@ -2,6 +2,7 @@ import { useEffect, useCallback } from 'react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { useEditorCommands } from '../lib/editor/commands';
 import { matchesShortcut } from '../lib/shortcuts';
+import { isMarkdownPath } from '../lib/project/format';
 
 type KeyboardShortcutHandlers = {
   onNewFile?: () => void;
@@ -50,15 +51,16 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers) {
         handlers.onNewFile?.();
       }
 
-      if (matchesShortcut(e, 'edit')) {
+      const markdownSelected = isMarkdownPath(useWorkspaceStore.getState().selectedPath ?? '');
+      if (markdownSelected && matchesShortcut(e, 'edit')) {
         e.preventDefault();
         setEditorMode('edit');
       }
-      if (matchesShortcut(e, 'preview')) {
+      if (markdownSelected && matchesShortcut(e, 'preview')) {
         e.preventDefault();
         setEditorMode('preview');
       }
-      if (matchesShortcut(e, 'split')) {
+      if (markdownSelected && matchesShortcut(e, 'split')) {
         e.preventDefault();
         setEditorMode('split');
       }

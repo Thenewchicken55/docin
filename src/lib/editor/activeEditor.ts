@@ -3,12 +3,15 @@ import { undo, redo, undoDepth, redoDepth } from '@codemirror/commands';
 import { openSearchPanel } from '@codemirror/search';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useEditorCommands } from './commands';
+import { isMarkdownPath } from '../project/format';
 
 let activeView: EditorView | null = null;
 
 function revealSource() {
   const workspace = useWorkspaceStore.getState();
-  if (workspace.editorMode === 'preview') workspace.setEditorMode('split');
+  if (workspace.editorMode === 'preview' && isMarkdownPath(useEditorCommands.getState().path ?? '')) {
+    workspace.setEditorMode('split');
+  }
 }
 
 export function refreshEditorHistory(view: EditorView) {

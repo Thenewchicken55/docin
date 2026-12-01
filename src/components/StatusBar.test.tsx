@@ -12,6 +12,16 @@ beforeEach(() => {
 });
 
 describe('StatusBar', () => {
+  it('labels text documents accurately without claiming they have a Markdown preview', () => {
+    const text = { path: 'docs/raw.TXT', name: 'raw.TXT', content: '# Literal' };
+    useWorkspaceStore.getState().replaceWorkspace([text], text.path);
+    useWorkspaceStore.getState().setEditorMode('preview');
+    render(<StatusBar />);
+    expect(screen.getByText('Plain text')).toBeInTheDocument();
+    expect(screen.getByText('edit')).toBeInTheDocument();
+    expect(screen.queryByText('Markdown')).not.toBeInTheDocument();
+  });
+
   it('shows a saved selected file without hiding another file or pending deletion', () => {
     const state = useWorkspaceStore.getState();
     state.updateFileContent(state.files[0].path, '# Unsaved elsewhere');

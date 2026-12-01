@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { DocumentFile } from '../../types/workspace';
+import { isMarkdownPath } from '../../lib/project/format';
 
 type CompositionModalProps = {
   isOpen: boolean;
@@ -20,7 +21,8 @@ export function CompositionModal({
 
   if (!isOpen) return null;
 
-  const selectedFiles = files.filter(file => selectedPaths.includes(file.path));
+  const markdownFiles = files.filter(file => isMarkdownPath(file.path));
+  const selectedFiles = markdownFiles.filter(file => selectedPaths.includes(file.path));
   const composedContent = selectedFiles.map(file => file.content).filter(Boolean).join('\n\n');
 
   const handleCopyToClipboard = () => {
@@ -67,7 +69,7 @@ export function CompositionModal({
           <div className="composition-section">
             <h3>Select Files</h3>
             <ul className="file-list">
-              {files.map(file => {
+              {markdownFiles.map(file => {
                 const isSelected = selectedPaths.includes(file.path);
                 return (
                   <li key={file.path}>

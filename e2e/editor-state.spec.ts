@@ -1,5 +1,30 @@
 import { test, expect } from '@playwright/test';
 
+test('plain text stays literal and editable without changing Markdown view preferences', async ({ page }) => {
+  const text = '# Literal text\n<b>Not HTML</b>\n```js\nalert(1)\n```';
+  await page.addInitScript(content => {
+    localStorage.setItem('docin-workspace', JSON.stringify({
+      version: 3,
+      state: {
+        files: [
+          { path: 'docs/raw.TXT', name: 'raw.TXT', content },
+          { path: 'docs/guide.md', name: 'guide.md', content: '# Rendered heading' },
+        ],
+        selectedPath: 'docs/raw.TXT', editorMode: 'preview', autoSave: false,
+      },
+    }));
+  }, text);
+  await page.goto('/');
+  for (const line of text.split('\n')) await expect(page.locator('.cm-content')).toContainText(line);
+  await expect(page.locator('.editor-preview-panel')).toHaveCount(0);
+  await expect(page.locator('.cm-content b, .cm-content script')).toHaveCount(0);
+  await expect(page.locator('.status-bar')).toContainText('Plain text');
+  await expect(page.getByRole('button', { name: /^Insert [▶▼]/ })).toHaveCount(0);
+  await page.locator('.tree-name').getByText('guide.md', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Rendered heading', exact: true })).toBeVisible();
+  await expect(page.locator('.editor-source-panel')).toBeHidden();
+});
+
 test('selection remains painted over the active line in both themes', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.cm-content')).toBeVisible();
@@ -66,7 +91,8 @@ test('restores independent undo and scroll after switching documents', async ({ 
   await expect(page.locator('.cm-content')).toBeVisible();
   await page.locator('.cm-content').focus();
   await page.keyboard.insertText('First edit');
-  await page.locator('.cm-scroller').evaluate(element => { element.scrollTop = 3000; });
+  await page.locator('.cm-scroller').hover();
+  await page.mouse.wheel(0, 3000);
   await expect.poll(() => page.locator('.cm-scroller').evaluate(element => element.scrollTop)).toBeGreaterThan(2900);
   const scroll = await page.locator('.cm-scroller').evaluate(element => element.scrollTop);
   await page.locator('.tree-name').getByText('second.md', { exact: true }).click();

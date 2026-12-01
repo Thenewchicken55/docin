@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../store/workspaceStore';
 import { useEditorCommands } from '../lib/editor/commands';
 import { shortcutLabel } from '../lib/shortcuts';
 import type { HelpSection } from './HelpDialog';
+import { isMarkdownPath } from '../lib/project/format';
 
 type CommandPaletteProps = {
   open: boolean;
@@ -43,6 +44,7 @@ export function CommandPalette({
   const setSelectedPath = useWorkspaceStore((s) => s.setSelectedPath);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
   const editorMode = useWorkspaceStore((s) => s.editorMode);
+  const markdownSelected = useWorkspaceStore((s) => isMarkdownPath(s.selectedPath ?? ''));
   const toggleLineNumbers = useWorkspaceStore((s) => s.toggleLineNumbers);
   const toggleWordWrap = useWorkspaceStore((s) => s.toggleWordWrap);
   const toggleAutoSave = useWorkspaceStore((s) => s.toggleAutoSave);
@@ -137,6 +139,7 @@ export function CommandPalette({
         <Command.Group heading="View">
           <Command.Item
             value="edit-mode"
+            disabled={!markdownSelected}
             onSelect={() => runCommand(() => setEditorMode('edit'))}
           >
             <span className="cmd-icon">✏️</span>
@@ -145,6 +148,7 @@ export function CommandPalette({
           </Command.Item>
           <Command.Item
             value="preview-mode"
+            disabled={!markdownSelected}
             onSelect={() => runCommand(() => setEditorMode('preview'))}
           >
             <span className="cmd-icon">👁️</span>
@@ -153,6 +157,7 @@ export function CommandPalette({
           </Command.Item>
           <Command.Item
             value="split-mode"
+            disabled={!markdownSelected}
             onSelect={() => runCommand(() => setEditorMode('split'))}
           >
             <span className="cmd-icon">⬜</span>

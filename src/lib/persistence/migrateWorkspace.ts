@@ -1,4 +1,5 @@
 import type { DocumentFile } from '../../types/workspace';
+import { isMarkdownPath } from '../project/format';
 
 /**
  * Version 3 preserves per-file dirty/save status for browser and native recovery.
@@ -88,9 +89,9 @@ export function normalizeWorkspace(value: unknown): Partial<PersistedWorkspace> 
     result.compositionPaths = Array.isArray(value.compositionPaths)
       ? value.compositionPaths.filter(
           (path): path is string =>
-            typeof path === 'string' && files.some((file) => file.path === path)
+            typeof path === 'string' && isMarkdownPath(path) && files.some((file) => file.path === path)
         )
-      : files.map((file) => file.path);
+      : files.filter(file => isMarkdownPath(file.path)).map((file) => file.path);
   }
 
   if (typeof value.projectName === 'string' && value.projectName.trim()) {

@@ -10,7 +10,7 @@ export const MAX_PROJECT_FILES = 500;
 export const MAX_PROJECT_BYTES = 25_000_000;
 export const MAX_PROJECT_ENTRIES = 2_000;
 
-const MARKDOWN_EXTENSIONS = ['.md', '.markdown', '.txt'];
+const MARKDOWN_EXTENSIONS = ['.md', '.markdown'];
 
 export type ProjectSettings = {
   theme: Theme;
@@ -68,6 +68,10 @@ export function isMarkdownPath(path: string): boolean {
   return MARKDOWN_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
 
+export function isDocumentPath(path: string): boolean {
+  return isMarkdownPath(path) || path.toLowerCase().endsWith('.txt');
+}
+
 /** Normalises separators and a leading `./` without touching case. */
 export function stripRelativePrefix(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\.\//, '').trim();
@@ -75,7 +79,7 @@ export function stripRelativePrefix(path: string): string {
 
 /**
  * Validates a path inside a project and returns it normalised, or `null` when it
- * is absolute, escapes the project, or is not Markdown under `docs/`.
+ * is absolute, escapes the project, or is not a supported document under `docs/`.
  */
 export function normalizeProjectPath(rawPath: string): string | null {
   const cleaned = stripRelativePrefix(rawPath);
@@ -84,7 +88,7 @@ export function normalizeProjectPath(rawPath: string): string | null {
   if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) return null;
   const path = segments.join('/');
   if (!path.startsWith(PROJECT_FILES_PREFIX)) return null;
-  return isMarkdownPath(path) ? path : null;
+  return isDocumentPath(path) ? path : null;
 }
 
 /** `project.json` at the archive root, or a document path. */
@@ -156,7 +160,7 @@ export function parseProject(
   }
 
   if (ignored > 0) {
-    warnings.push(`${ignored} file(s) outside docs/ or without a Markdown extension were skipped.`);
+    warnings.push(`${ignored} file(s) outside docs/ or without a supported document extension were skipped.`);
   }
 
   if (metadataText === undefined) {
@@ -232,7 +236,7 @@ export function parseProject(
   }
 
   if (files.length === 0 && !options.allowEmpty) {
-    throw new ProjectImportError('The project contains no Markdown files under docs/.');
+    throw new ProjectImportError('The project contains no supported documents under docs/.');
   }
 
   const requestedSelection =

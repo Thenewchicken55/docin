@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import { undo, undoDepth } from '@codemirror/commands';
+import { language } from '@codemirror/language';
 import { MarkdownEditor } from './MarkdownEditor';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useEditorCommands } from '../../lib/editor/commands';
@@ -38,6 +39,37 @@ function StoreEditor() {
 }
 
 describe('MarkdownEditor', () => {
+  it('switches Markdown and plain-text languages on rename without losing history or interpreting text', () => {
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: '\n<b>literal</b>\n# Not interpreted' } }));
+    expect(view.state.facet(language)).not.toBeNull();
+    act(() => { useWorkspaceStore.getState().renameFile(mockFile.path, 'raw.TXT'); });
+    expect(getEditor(container)).toBe(view);
+    expect(view.state.facet(language)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Insert/ })).not.toBeInTheDocument();
+    expect(container.querySelector('.editor-preview-panel')).not.toBeInTheDocument();
+    expect(view.contentDOM).toHaveTextContent('<b>literal</b>');
+    expect(view.contentDOM.querySelector('b')).toBeNull();
+    act(() => { expect(useEditorCommands.getState().commands?.undo()).toBe(true); });
+    expect(view.state.doc.toString()).toBe(mockFile.content);
+    act(() => { useWorkspaceStore.getState().renameFile('docs/raw.TXT', 'restored.md'); });
+    expect(getEditor(container)).toBe(view);
+    expect(view.state.facet(language)).not.toBeNull();
+  });
+
+  it('keeps plain text editable even when the saved Markdown view preference is preview-only', () => {
+    const text = { path: 'docs/raw.txt', name: 'raw.txt', content: '# Literal\n<script>literal</script>' };
+    useWorkspaceStore.getState().replaceWorkspace([text], text.path);
+    useWorkspaceStore.getState().setEditorMode('preview');
+    const { container } = render(<StoreEditor />);
+    expect(container.querySelector('.editor-source-panel')).not.toHaveAttribute('hidden');
+    expect(container.querySelector('.editor-preview-panel')).not.toBeInTheDocument();
+    expect(getEditor(container).state.facet(language)).toBeNull();
+    act(() => { useEditorCommands.getState().commands?.find(); });
+    expect(useWorkspaceStore.getState().editorMode).toBe('preview');
+  });
+
   it('publishes live undo/redo availability and invokes commands without editor focus', async () => {
     const user = userEvent.setup();
     const { container, unmount } = render(<StoreEditor />);

@@ -1,6 +1,7 @@
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { Theme } from '../store/workspaceStore';
+import { isMarkdownPath } from '../lib/project/format';
 
 const themeOrder: Theme[] = ['dark', 'light', 'auto'];
 
@@ -14,6 +15,7 @@ export function StatusBar() {
   const theme = useWorkspaceStore((s) => s.theme);
   const setTheme = useWorkspaceStore((s) => s.setTheme);
   const selectedFile = files.find((f) => f.path === selectedPath);
+  const markdownDocument = selectedFile !== undefined && isMarkdownPath(selectedFile.path);
   const isDirty = selectedPath !== null && dirtyPaths.includes(selectedPath);
   const lastSaved = selectedPath ? savedAtByPath[selectedPath] : undefined;
   const otherDirtyCount = dirtyPaths.filter(path => path !== selectedPath).length;
@@ -58,7 +60,7 @@ export function StatusBar() {
           <span className="status-item">{theme}</span>
         </button>
         <span className="status-item status-separator">|</span>
-        <span className="status-item">{editorMode}</span>
+        <span className="status-item">{selectedFile && !markdownDocument ? 'edit' : editorMode}</span>
         <span className="status-item status-separator">|</span>
         <span className={`status-item ${isDirty ? 'status-dirty' : 'status-saved'}`}>
           {savedText}
@@ -70,7 +72,7 @@ export function StatusBar() {
           <span className="status-item status-dirty">{pendingDeletions.length} pending removals</span>
         )}
         <span className="status-item status-separator">|</span>
-        <span className="status-item">Markdown</span>
+        <span className="status-item">{selectedFile ? markdownDocument ? 'Markdown' : 'Plain text' : 'No document'}</span>
       </div>
     </footer>
   );
