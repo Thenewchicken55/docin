@@ -92,6 +92,14 @@ function Workspace() {
 
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
+  const composeTriggerRef = useRef<HTMLElement | null>(null);
+  const handleOpenCompose = useCallback(() => {
+    if (isComposeOpen) return;
+    composeTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const state = useWorkspaceStore.getState();
+    state.setCompositionPaths(state.files.filter(file => isMarkdownPath(file.path)).map(file => file.path));
+    setIsComposeOpen(true);
+  }, [isComposeOpen]);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [helpSection, setHelpSection] = useState<HelpSection | null>(null);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
@@ -253,7 +261,7 @@ function Workspace() {
           onSave={handleSave}
           onOpenFolder={isDesktop() ? handleOpenFolder : undefined}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
-          onOpenCompose={() => setIsComposeOpen(true)}
+          onOpenCompose={handleOpenCompose}
           onOpenCommandPalette={() => setIsPaletteOpen(true)}
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
@@ -283,7 +291,7 @@ function Workspace() {
                     onAddFile={addFile}
                     onRenameFile={renameFile}
                     onDeleteFile={requestDeleteFile}
-                    onComposeClick={() => setIsComposeOpen(true)}
+                    onComposeClick={handleOpenCompose}
                     index={index} onNavigate={navigateHeading}
                   />
                 </ResizablePanel>
@@ -317,7 +325,7 @@ function Workspace() {
           onDeleteFile={requestDeleteFile}
           onNewFile={handleNewFile}
           onSave={handleSave}
-          onOpenCompose={() => setIsComposeOpen(true)}
+          onOpenCompose={handleOpenCompose}
           onOpenHelp={setHelpSection}
         /></Suspense>}
         <HelpDialog section={helpSection} onClose={() => setHelpSection(null)} />
@@ -327,6 +335,8 @@ function Workspace() {
           files={files}
           selectedPaths={compositionPaths}
           onTogglePath={toggleCompositionPath}
+          onSelectPaths={paths => useWorkspaceStore.getState().setCompositionPaths(paths)}
+          onCloseAutoFocus={event => restoreWorkspaceFocus(event, composeTriggerRef.current)}
         /></Suspense>}
         {projectMode && (
           <Suspense fallback={<p role="status">Loading project tools...</p>}><ProjectModal

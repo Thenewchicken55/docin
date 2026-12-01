@@ -25,10 +25,10 @@ export function parseMarkdown(markdown: string): Root {
   return parser.parse(markdown);
 }
 
-export function parseHeadings(markdown: string): Heading[] {
+export function parseHeadings(markdown: string, tree = parseMarkdown(markdown)): Heading[] {
   const headings: Heading[] = [];
   const slugger = new GithubSlugger();
-  visit(parseMarkdown(markdown), 'heading', node => {
+  visit(tree, 'heading', node => {
     if (!node.position) throw new Error('A parsed heading is missing its source position.');
     const text = toString(node);
     headings.push({

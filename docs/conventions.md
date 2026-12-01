@@ -86,6 +86,11 @@ then fix the doc.
   Preview IDs have a per-preview sanitizer prefix to prevent DOM clobbering and collisions.
   Source links retain ordinary Markdown fragments, not those internal DOM prefixes.
 - Snippets live in `features/markdown/snippets.ts` and return raw Markdown strings.
+- Composition selects all Markdown files on each explicit open, then preserves checkbox
+  choices until closed. Preview, clipboard and download share one source-preserving builder.
+  Included document links target the combined heading slugs; reference definitions are scoped
+  per source file to avoid cross-binding. Excluded/broken targets remain unchanged with warnings.
+  Figures are not globally renumbered.
 
 ## Tests
 

@@ -20,6 +20,7 @@ const defaultProps = {
   files: mockFiles,
   selectedPaths: ['docs/intro.md'],
   onTogglePath: vi.fn(),
+  onSelectPaths: vi.fn(),
 };
 
 beforeEach(() => {
@@ -36,8 +37,8 @@ describe('CompositionModal', () => {
   it('renders when open with file list', () => {
     render(<CompositionModal {...defaultProps} isOpen={true} />);
     expect(screen.getByText('Compose Document')).toBeInTheDocument();
-    expect(screen.getByText('intro.md')).toBeInTheDocument();
-    expect(screen.getByText('guide.md')).toBeInTheDocument();
+    expect(screen.getByText('docs/intro.md')).toBeInTheDocument();
+    expect(screen.getByText('docs/guide.md')).toBeInTheDocument();
   });
 
   it('shows file checkboxes', () => {
@@ -79,5 +80,36 @@ describe('CompositionModal', () => {
     const checkboxes = screen.getAllByRole('checkbox');
     await user.click(checkboxes[1]);
     expect(onTogglePath).toHaveBeenCalledWith('docs/guide.md');
+  });
+
+  it('copies the same composed bytes as preview and reports clipboard rejection', async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    render(<CompositionModal {...defaultProps} isOpen selectedPaths={mockFiles.map(file => file.path)} />);
+    const content = '# Introduction\n\n# Guide';
+    expect(document.querySelector('.composed-preview')?.textContent).toBe(content);
+    await user.click(screen.getByRole('button', { name: 'Copy to Clipboard' }));
+    expect(write).toHaveBeenCalledWith(content);
+    expect(screen.getByRole('status')).toHaveTextContent('Composition copied');
+    write.mockRejectedValueOnce(new Error('Permission denied'));
+    await user.click(screen.getByRole('button', { name: 'Copy to Clipboard' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Permission denied');
+  });
+
+  it('offers bulk selection, excludes text files and disables empty output', async () => {
+    const user = userEvent.setup();
+    render(<CompositionModal {...defaultProps} isOpen selectedPaths={[]} files={[
+      ...mockFiles, { path: 'docs/empty.md', name: 'empty.md', content: '' },
+      { path: 'docs/plain.txt', name: 'plain.txt', content: '# Literal' },
+    ]} />);
+    expect(screen.getByLabelText('docs/empty.md (empty)')).toBeInTheDocument();
+    expect(screen.queryByText('docs/plain.txt')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download .md' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Select all' }));
+    expect(defaultProps.onSelectPaths).toHaveBeenLastCalledWith(['docs/intro.md', 'docs/guide.md', 'docs/empty.md']);
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(defaultProps.onSelectPaths).toHaveBeenLastCalledWith([]);
+    await user.keyboard('{Escape}');
+    expect(defaultProps.onClose).toHaveBeenCalledOnce();
   });
 });

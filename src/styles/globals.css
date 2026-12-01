@@ -1344,6 +1344,23 @@ button {
   box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
 }
 
+.composition-dialog {
+  width: calc(100vw - 3rem);
+  padding: 0;
+}
+
+.composition-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.composition-dialog .composition-section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -1403,18 +1420,25 @@ button {
 }
 
 .file-list {
-  list-style: none;
+  border: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.file-list li {
+.file-list legend {
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.composition-file {
   padding: 6px 8px;
   border-radius: 4px;
 }
 
-.file-list li:hover {
+.composition-file:hover {
   background: var(--bg-hover);
 }
 
