@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import time
 from itertools import islice
@@ -57,6 +58,21 @@ dialog = wait_for(
     ],
     "the native file chooser",
 )
+
+
+def select_buttons():
+    return [
+        node for node in descendants(dialog)
+        if node.getRole() == pyatspi.ROLE_PUSH_BUTTON
+        and node.name in ("Select", "_Select")
+        and node.getState().contains(pyatspi.STATE_SENSITIVE)
+        and node.getState().contains(pyatspi.STATE_SHOWING)
+    ]
+
+
+# A fresh GTK Recent view has no current folder for the location entry to resolve.
+wait_for(select_buttons, "the native Home folder to finish loading", dialog)
+subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+l"], check=True)
 entry = wait_for(
     lambda: [
         node for node in descendants(dialog)
@@ -78,13 +94,7 @@ if not entry.queryAction().doAction(0):
 def selection_ready():
     if os.path.isfile(os.path.join(destination, "project.json")):
         return ["saved"]
-    return [
-        node for node in descendants(dialog)
-        if node.getRole() == pyatspi.ROLE_PUSH_BUTTON
-        and node.name in ("Select", "_Select")
-        and node.getState().contains(pyatspi.STATE_SENSITIVE)
-        and node.getState().contains(pyatspi.STATE_SHOWING)
-    ]
+    return select_buttons()
 
 
 selection = wait_for(selection_ready, "native location acceptance or enabled Select", dialog)

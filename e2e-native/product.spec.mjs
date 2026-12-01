@@ -45,7 +45,7 @@ async function selectNativeFolder() {
     return Boolean(window);
   }, { timeoutMsg: 'The real native folder picker did not open.' });
   execFileSync('xdotool', ['windowfocus', '--sync', window]);
-  execFileSync('xdotool', ['key', '--clearmodifiers', 'ctrl+l']);
+  execFileSync('xdotool', ['key', '--clearmodifiers', 'alt+Home']);
   const result = execFileSync('python3', [
     fileURLToPath(new URL('./select-linux-folder.py', import.meta.url)), destination,
   ], { encoding: 'utf8', timeout: 35000 });
