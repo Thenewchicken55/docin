@@ -15,6 +15,22 @@ async function getStatus() {
   return $('#status').getText();
 }
 
+async function expectStatus(pattern) {
+  let status = '';
+  await browser.waitUntil(
+    async () => {
+      status = await getStatus();
+      return pattern.test(status);
+    },
+    {
+      timeout: 10000,
+      interval: 100,
+      timeoutMsg: `Expected fixture status to match ${pattern}.`,
+    },
+  );
+  assert.match(status, pattern);
+}
+
 async function getWorkspace() {
   const state = await $('#workspace').getText();
   return JSON.parse(state);
@@ -82,7 +98,7 @@ describe('isolated native identity migration fixture', () => {
       await clickAction('export');
       mkdirSync(dirname(snapshotPath), { recursive: true });
       writeFileSync(snapshotPath, await $('#snapshot').getValue(), 'utf8');
-      assert.match(await getStatus(), /snapshot exported/i);
+      await expectStatus(/snapshot exported/i);
       return;
     }
 
@@ -96,7 +112,7 @@ describe('isolated native identity migration fixture', () => {
 
     if (scenario === 'proposed-clean') {
       assert.equal(await getWorkspace(), null, 'proposed ID must not inherit legacy browser storage');
-      assert.match(await getStatus(), /fixture ready/i);
+      await expectStatus(/fixture ready/i);
       return;
     }
 
@@ -106,7 +122,7 @@ describe('isolated native identity migration fixture', () => {
       const beforeImport = await getWorkspace();
       await setSnapshot(readSnapshot());
       await clickAction('import');
-      assert.match(await getStatus(), /proposed-id data already exists/i);
+      await expectStatus(/proposed-id data already exists/i);
       assert.deepEqual(await getWorkspace(), beforeImport);
       return;
     }
@@ -127,7 +143,7 @@ describe('isolated native identity migration fixture', () => {
       assert.equal(await getWorkspace(), null);
       await setSnapshot(readSnapshot());
       await clickAction('interrupt-stage');
-      assert.match(await getStatus(), /interrupted after staging/i);
+      await expectStatus(/interrupted after staging/i);
       assert.equal(await getWorkspace(), null);
       return;
     }
@@ -135,7 +151,7 @@ describe('isolated native identity migration fixture', () => {
     if (scenario === 'handoff-commit-interruption') {
       assert.equal(await getWorkspace(), null);
       await clickAction('interrupt-commit');
-      assert.match(await getStatus(), /interrupted after workspace write/i);
+      await expectStatus(/interrupted after workspace write/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       return;
     }
@@ -143,30 +159,30 @@ describe('isolated native identity migration fixture', () => {
     if (scenario === 'handoff-retry') {
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await clickAction('retry');
-      assert.match(await getStatus(), /recovered interrupted handoff/i);
+      await expectStatus(/recovered interrupted handoff/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await setSnapshot(readSnapshot());
       await clickAction('import');
-      assert.match(await getStatus(), /already imported.*idempotent/i);
+      await expectStatus(/already imported.*idempotent/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
 
       await clickAction('bad-malformed');
-      assert.match(await getStatus(), /malformed json/i);
+      await expectStatus(/malformed json/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await clickAction('bad-older');
-      assert.match(await getStatus(), /older than this fixture supports/i);
+      await expectStatus(/older than this fixture supports/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await clickAction('bad-oversized');
-      assert.match(await getStatus(), /bounded handoff size/i);
+      await expectStatus(/bounded handoff size/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await clickAction('bad-file-oversize');
-      assert.match(await getStatus(), /per-file size limit/i);
+      await expectStatus(/per-file size limit/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await clickAction('bad-file-count');
-      assert.match(await getStatus(), /document count/i);
+      await expectStatus(/document count/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       await clickAction('bad-project-oversize');
-      assert.match(await getStatus(), /project size limit/i);
+      await expectStatus(/project size limit/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       return;
     }
