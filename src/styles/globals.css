@@ -804,6 +804,86 @@ button {
   margin: 0;
 }
 
+.md-preview .md-code-block-wrapper .hljs-comment,
+.md-preview .md-code-block-wrapper .hljs-quote {
+  color: #8b949e;
+}
+
+.md-preview .md-code-block-wrapper .hljs-keyword,
+.md-preview .md-code-block-wrapper .hljs-selector-tag,
+.md-preview .md-code-block-wrapper .hljs-literal {
+  color: #ff7b72;
+}
+
+.md-preview .md-code-block-wrapper .hljs-string,
+.md-preview .md-code-block-wrapper .hljs-regexp,
+.md-preview .md-code-block-wrapper .hljs-template-variable {
+  color: #a5d6ff;
+}
+
+.md-preview .md-code-block-wrapper .hljs-number,
+.md-preview .md-code-block-wrapper .hljs-symbol,
+.md-preview .md-code-block-wrapper .hljs-bullet {
+  color: #79c0ff;
+}
+
+.md-preview .md-code-block-wrapper .hljs-title,
+.md-preview .md-code-block-wrapper .hljs-section,
+.md-preview .md-code-block-wrapper .hljs-type {
+  color: #d2a8ff;
+}
+
+.md-preview .md-code-block-wrapper .hljs-built_in,
+.md-preview .md-code-block-wrapper .hljs-attr,
+.md-preview .md-code-block-wrapper .hljs-attribute {
+  color: #ffa657;
+}
+
+.md-preview .md-code-block-wrapper .hljs-meta,
+.md-preview .md-code-block-wrapper .hljs-addition {
+  color: #7ee787;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-comment,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-quote {
+  color: #6e7781;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-keyword,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-selector-tag,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-literal {
+  color: #cf222e;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-string,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-regexp,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-template-variable {
+  color: #0a3069;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-number,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-symbol,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-bullet {
+  color: #0550ae;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-title,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-section,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-type {
+  color: #8250df;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-built_in,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-attr,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-attribute {
+  color: #953800;
+}
+
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-meta,
+[data-theme="light"] .md-preview .md-code-block-wrapper .hljs-addition {
+  color: #116329;
+}
+
 .md-preview .md-table-wrapper {
   overflow-x: auto;
   margin: 1em 0;

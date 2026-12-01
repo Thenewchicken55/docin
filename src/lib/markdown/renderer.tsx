@@ -1,10 +1,21 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type rehypeHighlight from 'rehype-highlight';
-import rehypeSanitize from 'rehype-sanitize';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Components } from 'react-markdown';
-import { useEffect, useRef, useState } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { headingSlug } from './headingParser';
+
+const markdownSchema = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    code: [
+      ...(defaultSchema.attributes?.code ?? []),
+      ['className', /^language-[\w-]+$/],
+    ],
+  },
+};
 
 const components: Components = {
   table: ({ children, ...props }) => (
@@ -12,19 +23,26 @@ const components: Components = {
       <table {...props}>{children}</table>
     </div>
   ),
-  code: ({ className, children, ...props }) => {
-    const isBlock = className?.includes('language-');
-    if (isBlock) {
-      return (
-        <div className="md-code-block-wrapper">
-          <code className={className} {...props}>{children}</code>
-        </div>
-      );
+  pre: ({ children, ...props }) => {
+    const code = Children.only(children);
+    if (!isValidElement<{ className?: string; children?: React.ReactNode }>(code)) {
+      return <pre {...props}>{children}</pre>;
     }
+
+    const className = code.props.className ?? '';
+    if (/\blanguage-mermaid\b/i.test(className)) {
+      return <pre className="md-code-block-wrapper" {...props}>{children}</pre>;
+    }
+
     return (
-      <code className="md-inline-code" {...props}>{children}</code>
+      <pre className="md-code-block-wrapper" {...props}>
+        {cloneElement(code, { className: className.replace(/\bmd-inline-code\b/g, '') || undefined })}
+      </pre>
     );
   },
+  code: ({ className, children, node: _node, ...props }) => (
+    <code className={className ?? 'md-inline-code'} {...props}>{children}</code>
+  ),
   a: ({ href, children, ...props }) => {
     const external = !href?.startsWith('#');
     return (
@@ -45,15 +63,17 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState<typeof rehypeHighlight | null>(null);
   const [highlightError, setHighlightError] = useState(false);
+  const hasHighlightableFence = [...content.matchAll(/^[ \t]*(?:```|~~~)[ \t]*([^\s`~]*)/gm)]
+    .some(match => Boolean(match[1]) && !/^(?:text|plain|plaintext|mermaid)$/i.test(match[1]));
 
   useEffect(() => {
-    if (highlight || !/^\s*(```|~~~)/m.test(content)) return;
+    if (highlight || highlightError || !hasHighlightableFence) return;
     let disposed = false;
     void import('rehype-highlight').then(module => {
       if (!disposed) setHighlight(() => module.default);
     }).catch(() => { if (!disposed) setHighlightError(true); });
     return () => { disposed = true; };
-  }, [content, highlight]);
+  }, [content, hasHighlightableFence, highlight, highlightError]);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -74,7 +94,10 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
       {highlightError && <p role="status">Syntax highlighting could not load; code is shown as plain text.</p>}
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[...(highlight ? [highlight] : []), rehypeSanitize]}
+        rehypePlugins={[
+          [rehypeSanitize, markdownSchema],
+          ...(highlight ? [highlight] : []),
+        ]}
         components={components}
       >
         {content}
