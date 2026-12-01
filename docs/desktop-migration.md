@@ -65,6 +65,11 @@ treating a forced termination with a live WebView as an ordinary persistence rel
 Interrupted-handoff scenarios stop the logical handoff at the stated stage or commit
 boundary; they do not establish OS-crash or synchronous disk-flush durability.
 
+The lifecycle teardown and all nine scenarios per platform passed in two independent,
+fresh Windows/macOS/Linux matrices at `c168bae`: [46571357201](https://github.com/Thenewchicken55/docin/actions/runs/46571357201)
+and [46572291473](https://github.com/Thenewchicken55/docin/actions/runs/46572291473).
+These were complete runs, not failure-only retries, with all persistence assertions intact.
+
 ## What it does not verify
 
 This is fixture validation, **not** an automatic migration or a compatibility claim for
