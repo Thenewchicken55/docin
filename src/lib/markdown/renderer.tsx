@@ -1,3 +1,4 @@
+import '../../styles/markdown.css';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type rehypeHighlight from 'rehype-highlight';
@@ -6,6 +7,7 @@ import type { Components } from 'react-markdown';
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { headingSlug } from './headingParser';
 import { CALLOUT_TYPES, remarkCallouts } from './callouts';
+import { MermaidDiagram } from './MermaidDiagram';
 
 const markdownSchema = {
   ...defaultSchema,
@@ -37,7 +39,7 @@ const components: Components = {
 
     const className = code.props.className ?? '';
     if (/\blanguage-mermaid\b/i.test(className)) {
-      return <pre className="md-code-block-wrapper" {...props}>{children}</pre>;
+      return <MermaidDiagram source={String(code.props.children ?? '').replace(/\n$/, '')} />;
     }
 
     return (
