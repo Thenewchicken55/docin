@@ -89,6 +89,14 @@ describe('isolated native identity migration fixture', () => {
     await $('body[data-ready="true"]').waitForExist();
   });
 
+  after(async () => {
+    assert.deepEqual(
+      await browser.closeWindow(),
+      [],
+      'Destroy the fixture WebView before its process is terminated.',
+    );
+  });
+
   it(`runs the ${scenario} synthetic profile scenario`, async () => {
     assert.ok(scenario, 'NATIVE_SCENARIO must select a bounded migration phase');
 

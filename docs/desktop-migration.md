@@ -57,6 +57,14 @@ The WDIO setup explicitly selects the fixture's single WebDriver window before D
 interactions. This avoids the service's optional Tauri API focus-recovery hook, which is not
 available because the fixture deliberately disables global Tauri APIs.
 
+Every scenario asserts that closing its native window destroys the WebView before the
+WDIO service terminates the fixture process. A fixture-only lifecycle plugin keeps the
+event loop alive after the last window closes so WebDriver can acknowledge destruction;
+it does not prevent explicit exits or change the production lifecycle. This avoids
+treating a forced termination with a live WebView as an ordinary persistence relaunch.
+Interrupted-handoff scenarios stop the logical handoff at the stated stage or commit
+boundary; they do not establish OS-crash or synchronous disk-flush durability.
+
 ## What it does not verify
 
 This is fixture validation, **not** an automatic migration or a compatibility claim for
