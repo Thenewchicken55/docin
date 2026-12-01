@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { exportBrowserProject } from '../files/browserWorkspace';
 import {
   MAX_FILE_BYTES,
   MAX_METADATA_BYTES,
@@ -120,51 +121,12 @@ export function downloadProjectZip(name: string, entries: ProjectFileEntry[]): v
 }
 
 /**
- * Writes the project into a folder the user picks. Only `project.json` and
- * `docs/**` are written; nothing else in the chosen folder is touched.
+ * Exports a backup without attaching the folder or overwriting existing files.
  */
 export async function writeProjectToFolder(
   entries: ProjectFileEntry[]
 ): Promise<'written' | 'cancelled' | 'unsupported'> {
-  const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
-  if (!picker) return 'unsupported';
-
-  let root: DirectoryHandleLike;
-  try {
-    root = await picker({ mode: 'readwrite' });
-  } catch (error) {
-    if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'NotAllowedError')) {
-      return 'cancelled';
-    }
-    throw error;
-  }
-
-  for (const entry of entries) {
-    if (stripRelativePrefix(entry.path) === PROJECT_METADATA_FILE) {
-      await writeFileAt(root, [PROJECT_METADATA_FILE], entry.text);
-      continue;
-    }
-    const path = normalizeProjectPath(entry.path);
-    if (!path) continue;
-    await writeFileAt(root, path.split('/'), entry.text);
-  }
-
-  return 'written';
-}
-
-async function writeFileAt(
-  root: DirectoryHandleLike,
-  segments: string[],
-  text: string
-): Promise<void> {
-  let directory = root;
-  for (const segment of segments.slice(0, -1)) {
-    directory = await directory.getDirectoryHandle(segment, { create: true });
-  }
-  const handle = await directory.getFileHandle(segments[segments.length - 1], { create: true });
-  const writable = await handle.createWritable();
-  await writable.write(text);
-  await writable.close();
+  return exportBrowserProject(entries);
 }
 
 export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {

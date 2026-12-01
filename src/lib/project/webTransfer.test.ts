@@ -39,14 +39,22 @@ function fakeDirectoryPicker() {
       directories.push(next);
       return directory(next);
     },
-    getFileHandle: async (name: string) => ({
-      createWritable: async () => ({
-        write: async (text: string) => {
-          files.set(prefix ? `${prefix}/${name}` : name, text);
-        },
-        close: async () => {},
-      }),
-    }),
+    getFileHandle: async (name: string, options?: { create?: boolean }) => {
+      const path = prefix ? `${prefix}/${name}` : name;
+      if (!files.has(path)) {
+        if (!options?.create) throw new DOMException('Missing', 'NotFoundError');
+        files.set(path, '');
+      }
+      return {
+        getFile: async () => new File([files.get(path)!], name),
+        createWritable: async () => ({
+          write: async (text: string) => {
+            files.set(path, text);
+          },
+          close: async () => {},
+        }),
+      };
+    },
   });
 
   return { files, directories, handle: directory('') };
@@ -251,16 +259,12 @@ describe('folder transport', () => {
     installPicker(async () => picker.handle);
     expect(canWriteToFolder()).toBe(true);
 
-    await expect(writeProjectToFolder([
-      ...entries,
-      { path: 'docs/../escape.md', text: 'Outside docs' },
-      { path: 'docs/logo.png', text: 'Not Markdown' },
-    ])).resolves.toBe('written');
+    await expect(writeProjectToFolder(entries)).resolves.toBe('written');
 
     expect([...picker.files.keys()]).toEqual([
-      'project.json',
       'docs/intro.md',
       'docs/nested/guide.md',
+      'project.json',
     ]);
     expect(picker.files.get('docs/intro.md')).toBe('# Intro');
     expect(picker.directories).toContain('docs');
@@ -288,11 +292,16 @@ describe('folder transport', () => {
       close: vi.fn().mockResolvedValue(undefined),
     };
     writable[operation].mockRejectedValue(failure);
+    let created = false;
     installPicker(async () => ({
-      getFileHandle: async () => ({ createWritable: async () => writable }),
+      getFileHandle: async (_name: string, options?: { create?: boolean }) => {
+        if (!created && !options?.create) throw new DOMException('Missing', 'NotFoundError');
+        created = true;
+        return { getFile: async () => new File([''], 'project.json'), createWritable: async () => writable };
+      },
     }));
 
-    await expect(writeProjectToFolder([entries[0]])).rejects.toBe(failure);
+    await expect(writeProjectToFolder([entries[0]])).rejects.toMatchObject({ cause: failure });
     expect(writable.write).toHaveBeenCalledWith(entries[0].text);
   });
 });

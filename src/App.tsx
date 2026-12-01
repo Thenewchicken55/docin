@@ -16,7 +16,7 @@ import { useUnsupportedViewport } from './hooks/useUnsupportedViewport';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
 import { lintReferences } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
-import { isDesktop, openDesktopWorkspace, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
+import { cancelWorkspaceOverwrite, isDesktop, openDesktopWorkspace, resetWorkspaceDestination, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
 import { isMarkdownPath } from './lib/project/format';
 
 const MarkdownEditor = lazy(() => import('./components/editor/MarkdownEditor').then(module => ({ default: module.MarkdownEditor })));
@@ -50,6 +50,9 @@ function Workspace() {
   const ioSession = useWorkspaceIO(s => s.session);
   const ioBusy = useWorkspaceIO(s => s.busy);
   const ioError = useWorkspaceIO(s => s.error);
+  const browserFolder = useWorkspaceIO(s => s.browserFolder);
+  const overwriteFolder = useWorkspaceIO(s => s.overwriteFolder);
+  const ioNotice = useWorkspaceIO(s => s.notice);
   const [pendingAction, setPendingAction] = useState<{ run: () => void; cancel?: () => void } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ file: DocumentFile; revision: number } | null>(null);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
@@ -107,11 +110,16 @@ function Workspace() {
   }, []);
 
   const beforeImportReplacement = useCallback(() => new Promise<boolean>(resolve => {
+    if (useWorkspaceIO.getState().busy) {
+      useWorkspaceIO.setState({ error: 'Wait for the current save to finish before replacing the workspace.' });
+      resolve(false);
+      return;
+    }
     const proceed = () => {
-      useWorkspaceIO.setState({ session: null });
+      resetWorkspaceDestination();
       resolve(true);
     };
-    if (isDesktop() && useWorkspaceStore.getState().isDirty) {
+    if (useWorkspaceStore.getState().isDirty) {
       setPendingAction({ run: proceed, cancel: () => resolve(false) });
     } else {
       proceed();
@@ -154,13 +162,12 @@ function Workspace() {
     return () => { disposed = true; stop?.(); };
   }, []);
 
-  // Never open a native folder picker from the auto-save timer.
   const autoSave = useWorkspaceStore((s) => s.autoSave);
   const isDirty = useWorkspaceStore((s) => s.isDirty);
   useEffect(() => {
     if (!autoSave || !isDirty || ioBusy || ioError) return;
     const timer = setTimeout(() => {
-      if (!isDesktop() || useWorkspaceIO.getState().session) void saveWorkspace();
+      void saveWorkspace({ automatic: true });
     }, 2000);
     return () => clearTimeout(timer);
   }, [autoSave, isDirty, files, ioBusy, ioError, ioSession]);
@@ -174,6 +181,16 @@ function Workspace() {
   });
 
   const lintCount = selectedFile && isMarkdownPath(selectedFile.path) ? lintErrors.length : 0;
+  const continueAfterSave = (saved: boolean) => {
+    if (!saved) return;
+    if (useWorkspaceStore.getState().isDirty) {
+      useWorkspaceIO.setState({ error: 'More edits arrived while saving. Save again before continuing.' });
+      return;
+    }
+    const action = pendingAction;
+    setPendingAction(null);
+    action?.run();
+  };
 
   return (
     <>
@@ -192,9 +209,9 @@ function Workspace() {
         />
         <PersistenceNotice />
         <UpdateNotice />
-        {(ioError || ioBusy || isDesktop()) && (
+        {(ioError || ioBusy || ioNotice || browserFolder || isDesktop()) && (
           <div className="persistence-notice" role={ioError ? 'alert' : 'status'}>
-            <span>{ioError ?? (ioBusy ? 'Saving or opening workspace...' : ioSession ? `Folder: ${ioSession.name}` : 'Recovery copy only. Open a workspace folder or Save to create one.')}</span>
+            <span>{ioError ?? (ioBusy ? 'Saving or opening workspace...' : ioNotice ?? (ioSession || browserFolder ? `Folder: ${ioSession?.name ?? browserFolder}` : 'Recovery copy only. Open a workspace folder or Save to create one.'))}</span>
             {ioError && <button onClick={() => useWorkspaceIO.setState({ error: null })}>Dismiss</button>}
           </div>
         )}
@@ -295,7 +312,8 @@ function Workspace() {
             <Dialog.Content className="dialog-content">
               <Dialog.Title>Keep your workspace changes?</Dialog.Title>
               <Dialog.Description className="dialog-description">
-                Save the current workspace before continuing, discard it, or cancel. Saving on desktop writes all files to the chosen folder.
+                Save all project files to a folder before continuing, discard these changes, or cancel.
+                A ZIP download keeps this dialog open until you explicitly discard or save to a folder.
               </Dialog.Description>
               <div className="dialog-actions">
                 <Dialog.Close asChild><button className="secondary-button" autoFocus disabled={ioBusy}>Cancel</button></Dialog.Close>
@@ -305,17 +323,26 @@ function Workspace() {
                   action?.run();
                 }}>Discard changes</button>
                 <button className="primary-button" disabled={ioBusy} onClick={() => {
-                  void saveWorkspace().then(saved => {
-                    if (!saved) return;
-                    if (useWorkspaceStore.getState().isDirty) {
-                      useWorkspaceIO.setState({ error: 'More edits arrived while saving. Save again before continuing.' });
-                      return;
-                    }
-                    const action = pendingAction;
-                    setPendingAction(null);
-                    action?.run();
-                  });
+                  void saveWorkspace().then(continueAfterSave);
                 }}>Save and continue</button>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <Dialog.Root open={Boolean(overwriteFolder)} onOpenChange={open => { if (!open && !ioBusy) cancelWorkspaceOverwrite(); }}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-backdrop" />
+            <Dialog.Content className="dialog-content">
+              <Dialog.Title>Save over the existing project?</Dialog.Title>
+              <Dialog.Description className="dialog-description">
+                The folder {overwriteFolder} contains a Docin project. Saving replaces matching project files
+                with this workspace. Unrelated files are preserved. External changes stop the save.
+              </Dialog.Description>
+              <div className="dialog-actions">
+                <Dialog.Close asChild><button className="secondary-button" autoFocus disabled={ioBusy}>Cancel</button></Dialog.Close>
+                <button className="primary-button" disabled={ioBusy} onClick={() => {
+                  void saveWorkspace({ confirmOverwrite: true }).then(continueAfterSave);
+                }}>Save to this folder</button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>

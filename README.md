@@ -84,9 +84,19 @@ the whole workspace there. Detected external changes block overwrites. Reopen th
 session; the startup browser-local copy is recovery only, not a restored filesystem grant.
 Switching, replacing imports, and closing with unsaved changes offer Save/Discard/Cancel.
 
-**Web:** documents remain browser-local, with ZIP/folder import/export where supported.
-Clearing browser/site storage removes these copies; offline caching is not document backup.
-Export projects regularly. Undo history is session-only and resets on reload or replacement.
+**Web:** **Save** (Ctrl+S on Windows/Linux) chooses a writable project folder where supported,
+then saves every Markdown/plain-text document and `project.json` there. Further saves reuse
+that session's folder. Existing projects require confirmation; untracked collisions and
+observed external edits stop the save. Only tracked deletions are removed, and metadata is
+written last; multi-file saves are not atomic.
+Without folder writing, Save starts a complete ZIP download and retains the unsaved status:
+the browser cannot confirm that a download reached disk. Autosave never opens a picker or
+downloads a ZIP; it keeps browser recovery and writes only to an already-authorized folder.
+Folder access must be reselected after reload. Import replaces are guarded by
+Save/Discard/Cancel; a ZIP handoff alone does not approve discarding changes.
+Clearing browser/site storage removes recovery copies; offline caching is not document backup.
+Folder export makes a separate backup in an empty folder without changing the Save destination.
+Undo history is session-only and resets on reload or replacement.
 
 ## Development
 

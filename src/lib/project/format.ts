@@ -126,7 +126,14 @@ export function serializeProject(input: {
     name: input.name.trim() || 'Untitled project',
     exportedAt: new Date().toISOString(),
     selectedPath,
-    settings: input.settings,
+    settings: {
+      theme: input.settings.theme,
+      editorMode: input.settings.editorMode,
+      fontSize: input.settings.fontSize,
+      showLineNumbers: input.settings.showLineNumbers,
+      wordWrap: input.settings.wordWrap,
+      autoSave: input.settings.autoSave,
+    },
     files: listed,
   };
 

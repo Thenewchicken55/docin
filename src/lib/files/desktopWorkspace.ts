@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import { flushWorkspacePersistence, useWorkspaceStore } from '../../store/workspaceStore';
 import { parseProject, serializeProject, type ProjectFileEntry } from '../project/format';
+import { cancelBrowserOverwrite, clearBrowserWorkspace, saveBrowserWorkspace } from './browserWorkspace';
 
 type NativeWorkspace = {
   token: string;
@@ -13,9 +14,24 @@ type WorkspaceIO = {
   session: { token: string; name: string } | null;
   busy: boolean;
   error: string | null;
+  browserFolder: string | null;
+  overwriteFolder: string | null;
+  notice: string | null;
 };
 
-export const useWorkspaceIO = create<WorkspaceIO>(() => ({ session: null, busy: false, error: null }));
+export const useWorkspaceIO = create<WorkspaceIO>(() => ({
+  session: null, busy: false, error: null, browserFolder: null, overwriteFolder: null, notice: null,
+}));
+
+export function resetWorkspaceDestination() {
+  clearBrowserWorkspace();
+  useWorkspaceIO.setState({ session: null, browserFolder: null, overwriteFolder: null, notice: null, error: null });
+}
+
+export function cancelWorkspaceOverwrite() {
+  cancelBrowserOverwrite();
+  useWorkspaceIO.setState({ overwriteFolder: null });
+}
 
 export function isDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -41,6 +57,7 @@ function applyNativeWorkspace(workspace: NativeWorkspace) {
     : [...workspace.entries, { path: 'project.json', text: JSON.stringify({ app: 'docin', schemaVersion: 1, name: workspace.name }) }];
   const imported = parseProject(entries, { includeUnlisted: true, allowEmpty: true });
   const state = useWorkspaceStore.getState();
+  resetWorkspaceDestination();
   state.replaceWorkspace(imported.files, imported.selectedPath, imported.name);
   state.applyProjectSettings(imported.settings);
   useWorkspaceIO.setState({
@@ -73,13 +90,19 @@ export async function openDesktopWorkspace(): Promise<boolean> {
 
 let pendingSave: Promise<boolean> | null = null;
 
-export function saveWorkspace(): Promise<boolean> {
+export function saveWorkspace(options: { automatic?: boolean; confirmOverwrite?: boolean } = {}): Promise<boolean> {
   if (pendingSave) return pendingSave;
   if (useWorkspaceIO.getState().busy) return Promise.resolve(false);
+  if (options.automatic && !useWorkspaceIO.getState().session && !useWorkspaceIO.getState().browserFolder) {
+    if (!flushWorkspacePersistence()) {
+      useWorkspaceIO.setState({ error: 'Browser recovery storage is unavailable or full. Save or export a project ZIP before closing.' });
+    }
+    return Promise.resolve(false);
+  }
   const operation = async () => {
     const before = useWorkspaceStore.getState();
     const session = useWorkspaceIO.getState().session;
-    useWorkspaceIO.setState({ busy: true, error: null });
+    useWorkspaceIO.setState({ busy: true, error: null, notice: null, overwriteFolder: null });
     try {
       if (isDesktop()) {
         const entries = projectEntries();
@@ -99,7 +122,32 @@ export function saveWorkspace(): Promise<boolean> {
         if (!flushWorkspacePersistence()) {
           throw new Error('Browser storage is unavailable or full. Export a project ZIP before closing.');
         }
-        before.acknowledgeSaved(before.files);
+        const entries = projectEntries();
+        const result = await saveBrowserWorkspace(entries, before.pendingDeletions, before.workspaceRevision, options);
+        if (useWorkspaceStore.getState().workspaceRevision !== before.workspaceRevision) {
+          resetWorkspaceDestination();
+          throw new Error('The previous workspace snapshot was processed. The current workspace has not been marked saved.');
+        }
+        if (result.status === 'confirm') {
+          useWorkspaceIO.setState({ overwriteFolder: result.name });
+          return false;
+        }
+        if (result.status === 'unsupported') {
+          const { downloadProjectZip } = await import('../project/webTransfer');
+          if (useWorkspaceStore.getState().workspaceRevision !== before.workspaceRevision) {
+            throw new Error('The workspace changed before its ZIP could be downloaded. Save the current project again.');
+          }
+          downloadProjectZip(before.projectName, entries);
+          useWorkspaceIO.setState({ notice: 'ZIP download started. Check your downloads; browser recovery is retained and changes are not marked saved.' });
+          return false;
+        }
+        if (result.status !== 'written') {
+          if (result.status === 'recovery') useWorkspaceIO.setState({ browserFolder: null });
+          if (!options.automatic) useWorkspaceIO.setState({ notice: 'Save cancelled. Your changes remain in browser recovery.' });
+          return false;
+        }
+        useWorkspaceIO.setState({ browserFolder: result.name, notice: `Project saved to folder: ${result.name}` });
+        useWorkspaceStore.getState().acknowledgeSaved(before.files);
         if (!flushWorkspacePersistence()) {
           throw new Error('The latest save status could not be stored. Export a project ZIP before closing.');
         }

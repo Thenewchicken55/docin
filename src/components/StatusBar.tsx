@@ -2,6 +2,7 @@ import { Sun, Moon, Monitor } from 'lucide-react';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { Theme } from '../store/workspaceStore';
 import { isMarkdownPath } from '../lib/project/format';
+import { useWorkspaceIO } from '../lib/files/desktopWorkspace';
 
 const themeOrder: Theme[] = ['dark', 'light', 'auto'];
 
@@ -19,6 +20,7 @@ export function StatusBar() {
   const isDirty = selectedPath !== null && dirtyPaths.includes(selectedPath);
   const lastSaved = selectedPath ? savedAtByPath[selectedPath] : undefined;
   const otherDirtyCount = dirtyPaths.filter(path => path !== selectedPath).length;
+  const folder = useWorkspaceIO(state => state.session?.name ?? state.browserFolder);
 
   const wordCount = selectedFile
     ? selectedFile.content.split(/\s+/).filter(Boolean).length
@@ -27,7 +29,9 @@ export function StatusBar() {
 
   const savedText = isDirty
     ? 'Unsaved changes'
-    : lastSaved
+    : !folder
+      ? 'Recovery only'
+      : lastSaved
       ? `Saved ${new Date(lastSaved).toLocaleTimeString()}`
       : 'Saved';
 
@@ -62,7 +66,7 @@ export function StatusBar() {
         <span className="status-item status-separator">|</span>
         <span className="status-item">{selectedFile && !markdownDocument ? 'edit' : editorMode}</span>
         <span className="status-item status-separator">|</span>
-        <span className={`status-item ${isDirty ? 'status-dirty' : 'status-saved'}`}>
+        <span className={`status-item ${isDirty ? 'status-dirty' : 'status-saved'}`} title={folder ? `Project folder: ${folder}` : 'Browser recovery only. Save the project to a folder or download a ZIP.'}>
           {savedText}
         </span>
         {otherDirtyCount > 0 && (

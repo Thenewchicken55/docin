@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { StatusBar } from './StatusBar';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { resetWorkspaceDestination, useWorkspaceIO } from '../lib/files/desktopWorkspace';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -9,6 +10,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 beforeEach(() => {
   useWorkspaceStore.getState().reset();
+  resetWorkspaceDestination();
 });
 
 describe('StatusBar', () => {
@@ -26,6 +28,7 @@ describe('StatusBar', () => {
     const state = useWorkspaceStore.getState();
     state.updateFileContent(state.files[0].path, '# Unsaved elsewhere');
     state.setSelectedPath(state.files[1].path);
+    useWorkspaceIO.setState({ browserFolder: 'Project' });
     const { rerender } = render(<StatusBar />);
     expect(screen.getByText('Saved')).toBeInTheDocument();
     expect(screen.getByText('1 other unsaved')).toBeInTheDocument();
@@ -69,9 +72,9 @@ describe('StatusBar', () => {
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
-  it('shows saved state when not dirty', () => {
+  it('does not call browser recovery a saved folder', () => {
     render(<StatusBar />);
-    expect(screen.getByText(/Saved/)).toBeInTheDocument();
+    expect(screen.getByText('Recovery only')).toBeInTheDocument();
   });
 
   it('shows no file when none selected', () => {

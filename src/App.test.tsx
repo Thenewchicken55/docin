@@ -25,6 +25,7 @@ beforeEach(() => {
     return this.hasAttribute('data-separator') ? new DOMRect(220, 36, 4, 700) : getBounds.call(this);
   });
   useWorkspaceStore.getState().reset();
+  workspaceIO.resetWorkspaceDestination();
   workspaceIO.useWorkspaceIO.setState({ session: null, busy: false, error: null });
 });
 

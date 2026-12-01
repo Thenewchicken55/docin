@@ -121,6 +121,13 @@ test.describe('project import', () => {
       });
       await page.getByRole('button', { name: 'Import', exact: true }).click();
 
+      const guard = page.getByRole('dialog', { name: 'Keep your workspace changes?' });
+      if (!identicalContent) {
+        await guard.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(page.locator('.cm-content')).toContainText('Content from the old workspace.');
+        await page.getByRole('button', { name: 'Import', exact: true }).click();
+      }
+      await guard.getByRole('button', { name: 'Discard changes', exact: true }).click();
       await expect(page.locator('.cm-content')).toContainText('Imported at the same path.');
       await page.locator('.cm-content').click();
       await page.keyboard.press('Control+z');
