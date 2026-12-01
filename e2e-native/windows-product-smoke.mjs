@@ -29,8 +29,10 @@ async function launch() {
   app = spawn(binary, [], {
     env: {
       ...process.env,
-      APPDATA: join(profile, 'roaming'),
-      LOCALAPPDATA: join(profile, 'local'),
+      ...(process.env.GITHUB_ACTIONS === 'true' ? {} : {
+        APPDATA: join(profile, 'roaming'),
+        LOCALAPPDATA: join(profile, 'local'),
+      }),
       WEBVIEW2_USER_DATA_FOLDER: join(profile, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
     },
@@ -140,6 +142,13 @@ try {
   if (page && !page.isClosed()) {
     writeFileSync(join(root, 'failure.txt'), await page.locator('body').innerText());
     await page.screenshot({ path: join(root, 'failure.png') });
+  } else if (app?.pid && app.exitCode === null) {
+    const diagnostics = execFileSync('powershell.exe', ['-NoProfile', '-Command', `
+      Get-Process -Id ${app.pid} | Select-Object Id,MainWindowTitle,Responding,Path | ConvertTo-Json
+      Get-CimInstance Win32_Process -Filter "ParentProcessId = ${app.pid}" |
+        Select-Object ProcessId,ParentProcessId,ExecutablePath | ConvertTo-Json
+    `], { encoding: 'utf8' });
+    writeFileSync(join(root, 'startup.txt'), diagnostics);
   }
   throw error;
 } finally {

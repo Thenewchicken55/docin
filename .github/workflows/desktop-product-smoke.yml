@@ -88,6 +88,9 @@ jobs:
           name: windows-product
           path: |
             ${{ runner.temp }}/windows-product-*/report/product.png
+            ${{ runner.temp }}/windows-product-*/report/failure.png
+            ${{ runner.temp }}/windows-product-*/report/failure.txt
+            ${{ runner.temp }}/windows-product-*/report/startup.txt
             ${{ runner.temp }}/windows-product-*/report/result.json
             ${{ runner.temp }}/windows-product-*/report/package.sha256.json
             ${{ runner.temp }}/current-source.json
@@ -179,9 +182,18 @@ jobs:
             export WEBKIT_DISABLE_COMPOSITING_MODE=1
             xvfb-run -a dbus-run-session -- bash -c '
               set -euo pipefail
-              tauri-driver --host 127.0.0.1 --port 4444 > "$PRODUCT_REPORT_DIRECTORY/driver.log" 2>&1 &
+              tauri-driver --native-host 127.0.0.1 --port 4444 > "$PRODUCT_REPORT_DIRECTORY/driver.log" 2>&1 &
               driver_pid=$!
               trap '\''kill "$driver_pid" 2>/dev/null || true'\'' EXIT
+              for attempt in {1..50}; do
+                if curl --silent --fail http://127.0.0.1:4444/status > /dev/null; then break; fi
+                if ! kill -0 "$driver_pid" 2>/dev/null; then
+                  cat "$PRODUCT_REPORT_DIRECTORY/driver.log"
+                  exit 1
+                fi
+                sleep 0.1
+              done
+              curl --silent --show-error --fail http://127.0.0.1:4444/status
               node node_modules/@wdio/cli/bin/wdio.js run e2e-native/product.wdio.conf.mjs
             '
           done < <(find "$RUNNER_TEMP/packages" -type f \( -name "*.deb" -o -name "*.AppImage" \) -print0)
