@@ -1,0 +1,197 @@
+name: Desktop product smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published release to download and validate without rebuilding
+        required: true
+        default: v0.1.1
+        type: string
+      ci_run_id:
+        description: Optional successful CI run whose current Linux x64 packages should also be tested
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    name: Windows x64 product
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Download product packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          bun install --frozen-lockfile
+          if ($LASTEXITCODE) { throw 'Dependency installation failed.' }
+          gh release download $env:RELEASE_TAG --dir "$env:RUNNER_TEMP\packages\release" --pattern '*x64_en-US.msi' --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE) { throw 'Release download failed.' }
+          $msi = Get-ChildItem "$env:RUNNER_TEMP\packages\release\*.msi"
+          $expected = (Get-Content "$env:RUNNER_TEMP\packages\release\SHA256SUMS.txt" | Where-Object { $_.EndsWith($msi.Name) }).Split(' ')[0]
+          if ((Get-FileHash $msi.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'Release checksum mismatch.' }
+          if ($env:CI_RUN_ID) {
+            if ($env:CI_RUN_ID -notmatch '^\d+$') { throw 'Invalid CI run ID.' }
+            $source = gh run view $env:CI_RUN_ID --json conclusion,headSha | ConvertFrom-Json
+            if ($LASTEXITCODE -or $source.conclusion -ne 'success') { throw 'Current artifact source did not pass CI.' }
+            $source | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP\current-source.json"
+            gh run download $env:CI_RUN_ID --name docin-windows --dir "$env:RUNNER_TEMP\packages\current"
+            if ($LASTEXITCODE) { throw 'CI artifact download failed.' }
+          }
+      - name: Exercise extracted Windows products without installing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($msi in Get-ChildItem "$env:RUNNER_TEMP\packages" -Recurse -Filter *.msi) {
+            $source = if ($msi.FullName.Contains('\release\')) { 'release' } else { 'current' }
+            $root = "$env:RUNNER_TEMP\windows-product-$source"
+            New-Item -ItemType Directory -Force -Path "$root\report" | Out-Null
+            $installer = New-Object -ComObject WindowsInstaller.Installer
+            $database = $installer.OpenDatabase($msi.FullName, 0)
+            $view = $database.OpenView('SELECT `Action` FROM `AdminExecuteSequence`')
+            $view.Execute()
+            $allowed = @('CostInitialize','FileCost','CostFinalize','InstallValidate','InstallInitialize','InstallAdminPackage','InstallFiles','InstallFinalize','LaunchConditions')
+            while ($record = $view.Fetch()) {
+              if ($record.StringData(1) -notin $allowed) { throw 'Unexpected administrative installer action.' }
+            }
+            $extract = Start-Process msiexec.exe -ArgumentList @('/a', "`"$($msi.FullName)`"", '/qn', "TARGETDIR=`"$root\extracted`"") -PassThru -Wait
+            if ($extract.ExitCode -ne 0) { throw "MSI extraction failed: $($extract.ExitCode)" }
+            $binary = @(Get-ChildItem "$root\extracted" -Recurse -Filter docin.exe)
+            if ($binary.Count -ne 1) { throw 'Expected exactly one product executable.' }
+            $env:PRODUCT_BINARY = $binary[0].FullName
+            $env:PRODUCT_REPORT_DIRECTORY = "$root\report"
+            $env:PRODUCT_EXPECT_AUTHORING = if ($source -eq 'current') { 'true' } else { 'false' }
+            Get-FileHash $msi.FullName -Algorithm SHA256 | ConvertTo-Json | Set-Content "$root\report\package.sha256.json"
+            node e2e-native\windows-product-smoke.mjs
+            if ($LASTEXITCODE) { throw "$source Windows product checks failed." }
+          }
+      - name: Upload Windows product evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-product
+          path: |
+            ${{ runner.temp }}/windows-product-*/report/product.png
+            ${{ runner.temp }}/windows-product-*/report/result.json
+            ${{ runner.temp }}/windows-product-*/report/package.sha256.json
+            ${{ runner.temp }}/current-source.json
+          if-no-files-found: warn
+
+  linux:
+    name: Linux ${{ matrix.arch }} product
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: amd64
+            appimage_arch: amd64
+          - runner: ubuntu-22.04-arm
+            arch: arm64
+            appimage_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
+      PACKAGE_ARCH: ${{ matrix.arch }}
+      APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install native runtime and external automation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webkit2gtk-driver libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xdotool dbus-x11
+          cargo install tauri-driver --version 2.2.0 --locked
+          bun install --frozen-lockfile
+
+      - name: Download and verify published installers
+        run: |
+          mkdir -p "$RUNNER_TEMP/packages/release"
+          gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/packages/release" \
+            --pattern "*_${PACKAGE_ARCH}.deb" --pattern "*_${APPIMAGE_ARCH}.AppImage" --pattern SHA256SUMS.txt
+          cd "$RUNNER_TEMP/packages/release"
+          grep -E "  [^/]+_(${PACKAGE_ARCH}\.deb|${APPIMAGE_ARCH}\.AppImage)$" SHA256SUMS.txt > selected-checksums.txt
+          test "$(wc -l < selected-checksums.txt)" -eq 2
+          sha256sum --check selected-checksums.txt
+
+      - name: Download current CI installers
+        if: matrix.arch == 'amd64' && inputs.ci_run_id != ''
+        run: |
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]]
+          gh run view "$CI_RUN_ID" --json conclusion,headSha > "$RUNNER_TEMP/current-source.json"
+          node -e "const fs=require('fs'); const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/current-source.json')); if(r.conclusion!=='success')throw Error('CI source is not successful');"
+          gh run download "$CI_RUN_ID" --name docin-linux --dir "$RUNNER_TEMP/packages/current"
+
+      - name: Exercise actual packaged products
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' package; do
+            relative="${package#"$RUNNER_TEMP/packages/"}"
+            identity="${relative//\//-}"
+            root="$RUNNER_TEMP/product-$identity"
+            mkdir -p "$root/extracted" "$root/profile" "$root/project" "$root/report"
+            if [[ "$package" == *.deb ]]; then
+              dpkg-deb --extract "$package" "$root/extracted"
+              binary="$root/extracted/usr/bin/docin"
+            else
+              chmod +x "$package"
+              (cd "$root/extracted" && "$package" --appimage-extract >/dev/null)
+              binary="$root/extracted/squashfs-root/AppRun"
+            fi
+            test -x "$binary"
+            sha256sum "$package" > "$root/report/package.sha256"
+            export PRODUCT_BINARY="$binary"
+            export PRODUCT_PROJECT_DIRECTORY="$root/project"
+            export PRODUCT_REPORT_DIRECTORY="$root/report"
+            export XDG_DATA_HOME="$root/profile/data"
+            export XDG_CONFIG_HOME="$root/profile/config"
+            export XDG_CACHE_HOME="$root/profile/cache"
+            export WEBKIT_DISABLE_COMPOSITING_MODE=1
+            xvfb-run -a dbus-run-session -- bash -c '
+              set -euo pipefail
+              tauri-driver --host 127.0.0.1 --port 4444 > "$PRODUCT_REPORT_DIRECTORY/driver.log" 2>&1 &
+              driver_pid=$!
+              trap '\''kill "$driver_pid" 2>/dev/null || true'\'' EXIT
+              node node_modules/@wdio/cli/bin/wdio.js run e2e-native/product.wdio.conf.mjs
+            '
+          done < <(find "$RUNNER_TEMP/packages" -type f \( -name "*.deb" -o -name "*.AppImage" \) -print0)
+
+      - name: Upload product evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-product-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/product-*/report/
+            ${{ runner.temp }}/current-source.json
+          if-no-files-found: warn

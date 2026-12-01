@@ -26,6 +26,29 @@ Unit coverage is 77.22% lines / 73.98% branches overall, including 98.55% editor
 98.9% store lines and 98.78% persistence lines. Browser coverage is additional to those
 unit totals; synthetic native migration results are reported separately.
 
+### Packaged desktop products
+
+The manually dispatched **Desktop product smoke** workflow downloads published installers,
+checks release SHA-256 sums, and exercises their unmodified executables. Optional `ci_run_id`
+also checks Windows/Linux x64 packages from a successful CI run. It does not publish a release.
+
+Windows checks the extracted MSI payload with an isolated WebView2 profile, real editing and
+preview, native picker cancellation, verified folder selection, both documents on disk,
+subsequent saves, and recovery after process relaunch. Current-build checks also exercise
+Undo/Redo menu actions. Administrative extraction is guarded against custom actions; it
+does not validate installation, uninstall, shortcuts, signing, or SmartScreen.
+
+Linux checks Debian and extracted AppImage payloads on isolated Ubuntu 22.04 x64 and arm64
+runners using an external `tauri-driver`/WebKit driver, not embedded test plugins or mocked
+IPC. The checks include editing, preview, document switching, a real GTK folder picker,
+whole-project writes, subsequent writes, and reload recovery. This is not a FUSE-mount,
+package-manager installation, Arch, Snap, or Flatpak certification. Screenshots, package
+hashes and machine-readable outcomes are retained as workflow artifacts.
+
+Published `v0.1.1` predates the authoring fixes on master. Do not equate a successful
+migration fixture or production build with testing the actual product, or imply that
+unreleased improvements are already in downloaded installers.
+
 ## Configuration
 
 `vitest.config.ts`:

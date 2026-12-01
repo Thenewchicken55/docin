@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const destination = resolve(process.env.PRODUCT_PROJECT_DIRECTORY);
+const reportDirectory = resolve(process.env.PRODUCT_REPORT_DIRECTORY);
+const intro = '# Packaged product smoke\n\nNative editing and preview work.';
+const architecture = '# Packaged architecture\n\nThe second document must also be saved.';
+const suffix = '\n\nSecond native disk write.';
+
+async function replaceSource(text) {
+  await $('.cm-content').click();
+  await browser.keys(['Control', 'a']);
+  await browser.keys(text);
+}
+
+async function expectText(selector, text) {
+  await browser.waitUntil(async () => (await $(selector).getText()).includes(text), {
+    timeoutMsg: `Expected ${selector} to contain ${JSON.stringify(text)}.`,
+  });
+}
+
+async function selectNativeFolder() {
+  let window;
+  await browser.waitUntil(() => {
+    const result = spawnSync('xdotool', [
+      'search', '--onlyvisible', '--name',
+      '^(Select Folder|Select folder|Select a folder|Open Folder|Open folder)$',
+    ], { encoding: 'utf8' });
+    if (result.error) throw result.error;
+    if (result.status !== 0 && result.status !== 1) throw new Error(result.stderr);
+    const matches = result.stdout.trim().split('\n').filter(Boolean);
+    if (matches.length > 1) throw new Error('Expected only one folder picker on the isolated display.');
+    [window] = matches;
+    return Boolean(window);
+  }, { timeoutMsg: 'The real native folder picker did not open.' });
+  execFileSync('xdotool', ['windowfocus', '--sync', window]);
+  execFileSync('xdotool', ['key', '--clearmodifiers', 'ctrl+l']);
+  execFileSync('xdotool', ['type', '--clearmodifiers', '--', destination]);
+  execFileSync('xdotool', ['key', '--clearmodifiers', 'Return']);
+  execFileSync('xdotool', ['key', '--clearmodifiers', 'alt+s']);
+}
+
+describe('unmodified packaged Docin product', () => {
+  it('edits, previews, saves every document through native IO, and restores after reload', async () => {
+    mkdirSync(destination, { recursive: true });
+    mkdirSync(reportDirectory, { recursive: true });
+    await $('.cm-content').waitForDisplayed();
+    assert.equal(await browser.execute(() => Boolean(window.__TAURI_INTERNALS__)), true);
+
+    await replaceSource(intro);
+    await expectText('.editor-preview-panel h1', 'Packaged product smoke');
+    await $('button=architecture.md').click();
+    await replaceSource(architecture);
+    await expectText('.editor-preview-panel h1', 'Packaged architecture');
+    await $('button=intro.md').click();
+    await expectText('.cm-content', 'Native editing and preview work.');
+
+    await browser.keys(['Control', 's']);
+    await selectNativeFolder();
+    const introPath = join(destination, 'docs', 'intro.md');
+    const architecturePath = join(destination, 'docs', 'architecture.md');
+    await browser.waitUntil(() => existsSync(join(destination, 'project.json')), {
+      timeoutMsg: 'Native Save did not create project.json in the selected synthetic folder.',
+    });
+    assert.equal(readFileSync(introPath, 'utf8'), intro);
+    assert.equal(readFileSync(architecturePath, 'utf8'), architecture);
+    assert.equal(JSON.parse(readFileSync(join(destination, 'project.json'), 'utf8')).app, 'docin');
+
+    await $('.cm-content').click();
+    await browser.keys(['Control', 'End']);
+    await browser.keys(suffix);
+    await browser.keys(['Control', 's']);
+    await browser.waitUntil(() => readFileSync(introPath, 'utf8') === intro + suffix, {
+      timeoutMsg: 'Subsequent native Save did not update the existing project folder.',
+    });
+    assert.equal(readFileSync(architecturePath, 'utf8'), architecture);
+    await browser.refresh();
+    await expectText('.cm-content', 'Second native disk write.');
+    await expectText('.editor-preview-panel h1', 'Packaged product smoke');
+    await browser.saveScreenshot(join(reportDirectory, 'product.png'));
+    writeFileSync(join(reportDirectory, 'result.json'), `${JSON.stringify({
+      result: 'passed',
+      platform: process.platform,
+      architecture: process.arch,
+      binary: process.env.PRODUCT_BINARY,
+      checks: ['native-runtime', 'edit', 'preview', 'document-switch', 'native-folder-picker',
+        'whole-project-disk-save', 'subsequent-disk-save', 'reload-recovery'],
+    }, null, 2)}\n`);
+  });
+});
