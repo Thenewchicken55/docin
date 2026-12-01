@@ -18,6 +18,14 @@ published embedded driver plugin's Linux GTK dependencies. Production remains on
 storage identity semantics in a minimal app shell, not the production app binary; the
 artifact records the exact fixture version/configuration.
 
+The isolated fixture lockfile currently reports ten RustSec warnings: eight unmaintained
+dependencies and soundness advisories for `glib` 0.18.5 (RUSTSEC-2024-0429) and `rand` 0.7.3
+(RUSTSEC-2026-0097). Neither soundness fix is available within those dependency versions'
+compatible update ranges. A successful `cargo audit` exit does not mean this test graph is
+advisory-free. Keep the fixture synthetic-only and track driver-compatible dependency
+upgrades; do not ship its driver or dependencies in production. The production lockfile
+reports only the unmaintained `chrono` warning described in [releases.md](./releases.md).
+
 The fixture does not import `@tauri-apps/api`. Its build invokes the Tauri CLI's
 `--ignore-version-mismatches` option because the repository's unused frontend API package
 is 2.13.x while the isolated Rust fixture is 2.10.0; this avoids the CLI's false-positive
