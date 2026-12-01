@@ -105,7 +105,7 @@ describe('unmodified packaged Docin product', () => {
     await expectText('.cm-content', 'Second native disk write.');
     await expectText('.editor-preview-panel h1', 'Packaged product smoke');
     record('process-relaunch-recovery');
-    await browser.saveScreenshot(join(reportDirectory, 'product.png'));
+    execFileSync('import', ['-window', 'root', join(reportDirectory, 'product.png')]);
     writeFileSync(join(reportDirectory, 'result.json'), `${JSON.stringify({
       result: 'passed',
       platform: process.platform,

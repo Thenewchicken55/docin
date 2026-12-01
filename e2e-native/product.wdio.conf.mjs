@@ -39,7 +39,6 @@ export const config = {
       if (desktop.error) throw desktop.error;
       if (desktop.status !== 0) throw new Error(`Native screenshot failed: ${desktop.stderr}`);
       writeFileSync(join(directory, 'failure.txt'), await $('body').getText());
-      await browser.saveScreenshot(join(directory, 'failure.png'));
     }
   },
   mochaOpts: { timeout: 90000 },

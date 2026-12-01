@@ -48,6 +48,10 @@ IPC. The checks include editing, preview, document switching, a real GTK folder 
 whole-project writes, subsequent writes, and native session relaunch recovery. This is not a FUSE-mount,
 package-manager installation, Arch, Snap, or Flatpak certification. Screenshots, package
 hashes and machine-readable outcomes are retained as workflow artifacts.
+The isolated Linux display includes a window manager and the real desktop portal and
+accessibility bridge. Post-relaunch screenshots use X11 capture because WebKit's screenshot
+endpoint can hang after recreating a native session; behavioral and disk assertions still
+run against the real product.
 
 Published `v0.1.1` predates the authoring fixes on master. Do not equate a successful
 migration fixture or production build with testing the actual product, or imply that
