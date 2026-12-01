@@ -45,7 +45,7 @@ it never applies these policies to a developer machine.
 Linux checks Debian and extracted AppImage payloads on isolated Ubuntu 22.04 x64 and arm64
 runners using an external `tauri-driver`/WebKit driver, not embedded test plugins or mocked
 IPC. The checks include editing, preview, document switching, a real GTK folder picker,
-whole-project writes, subsequent writes, and reload recovery. This is not a FUSE-mount,
+whole-project writes, subsequent writes, and native session relaunch recovery. This is not a FUSE-mount,
 package-manager installation, Arch, Snap, or Flatpak certification. Screenshots, package
 hashes and machine-readable outcomes are retained as workflow artifacts.
 

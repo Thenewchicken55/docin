@@ -150,7 +150,7 @@ jobs:
       - name: Install native runtime and external automation
         run: |
           sudo apt-get update
-          sudo apt-get install -y webkit2gtk-driver libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xdotool dbus-x11 at-spi2-core python3-pyatspi xdg-desktop-portal-gtk imagemagick
+          sudo apt-get install -y webkit2gtk-driver libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xdotool dbus-x11 at-spi2-core python3-pyatspi xdg-desktop-portal-gtk imagemagick openbox x11-utils
           cargo install tauri-driver --version 2.2.0 --locked
           bun install --frozen-lockfile
 
@@ -201,9 +201,20 @@ jobs:
             if xvfb-run -a dbus-run-session -- bash -c '
               set -euo pipefail
               gsettings set org.gnome.desktop.interface toolkit-accessibility true
+              openbox > "$PRODUCT_REPORT_DIRECTORY/window-manager.log" 2>&1 &
+              window_manager_pid=$!
               tauri-driver --native-host 127.0.0.1 --port 4444 > "$PRODUCT_REPORT_DIRECTORY/driver.log" 2>&1 &
               driver_pid=$!
-              trap '\''kill "$driver_pid" 2>/dev/null || true; wait "$driver_pid" 2>/dev/null || true'\'' EXIT
+              trap '\''kill "$driver_pid" "$window_manager_pid" 2>/dev/null || true; wait "$driver_pid" "$window_manager_pid" 2>/dev/null || true'\'' EXIT
+              for attempt in {1..50}; do
+                if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id #"; then break; fi
+                if ! kill -0 "$window_manager_pid" 2>/dev/null; then
+                  cat "$PRODUCT_REPORT_DIRECTORY/window-manager.log"
+                  exit 1
+                fi
+                sleep 0.1
+              done
+              xprop -root _NET_SUPPORTING_WM_CHECK | grep "window id #"
               for attempt in {1..50}; do
                 if curl --silent --fail http://127.0.0.1:4444/status > /dev/null; then break; fi
                 if ! kill -0 "$driver_pid" 2>/dev/null; then

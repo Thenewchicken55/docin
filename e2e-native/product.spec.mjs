@@ -44,7 +44,7 @@ async function selectNativeFolder() {
     [window] = matches;
     return Boolean(window);
   }, { timeoutMsg: 'The real native folder picker did not open.' });
-  execFileSync('xdotool', ['windowfocus', '--sync', window]);
+  execFileSync('xdotool', ['windowactivate', '--sync', window]);
   execFileSync('xdotool', ['key', '--clearmodifiers', 'alt+Home']);
   const result = execFileSync('python3', [
     fileURLToPath(new URL('./select-linux-folder.py', import.meta.url)), destination,
@@ -53,9 +53,16 @@ async function selectNativeFolder() {
 }
 
 describe('unmodified packaged Docin product', () => {
-  it('edits, previews, saves every document through native IO, and restores after reload', async () => {
+  it('edits, previews, saves every document through native IO, and restores after relaunch', async () => {
     mkdirSync(destination, { recursive: true });
     mkdirSync(reportDirectory, { recursive: true });
+    const completed = [];
+    function record(check) {
+      completed.push(check);
+      writeFileSync(join(reportDirectory, 'progress.json'), `${JSON.stringify({
+        result: 'in_progress', completed,
+      }, null, 2)}\n`);
+    }
     await $('.cm-content').waitForDisplayed();
     assert.equal(await browser.execute(() => Boolean(window.__TAURI_INTERNALS__)), true);
 
@@ -66,9 +73,11 @@ describe('unmodified packaged Docin product', () => {
     await expectText('.editor-preview-panel h1', 'Packaged architecture');
     await $('button=intro.md').click();
     await expectText('.cm-content', 'Native editing and preview work.');
+    record('native-edit-preview-document-switch');
 
     await browser.keys(['Control', 's']);
     await selectNativeFolder();
+    record('verified-native-picker-action');
     const introPath = join(destination, 'docs', 'intro.md');
     const architecturePath = join(destination, 'docs', 'architecture.md');
     await browser.waitUntil(() => existsSync(join(destination, 'project.json')), {
@@ -77,6 +86,7 @@ describe('unmodified packaged Docin product', () => {
     assert.equal(readFileSync(introPath, 'utf8'), intro);
     assert.equal(readFileSync(architecturePath, 'utf8'), architecture);
     assert.equal(JSON.parse(readFileSync(join(destination, 'project.json'), 'utf8')).app, 'docin');
+    record('whole-project-disk-save');
 
     await $('.cm-content').click();
     await browser.keys(['Control', 'End']);
@@ -86,9 +96,15 @@ describe('unmodified packaged Docin product', () => {
       timeoutMsg: 'Subsequent native Save did not update the existing project folder.',
     });
     assert.equal(readFileSync(architecturePath, 'utf8'), architecture);
-    await browser.refresh();
+    record('subsequent-disk-save');
+    await browser.saveScreenshot(join(reportDirectory, 'before-relaunch.png'));
+    await browser.reloadSession();
+    const [handle] = await browser.getWindowHandles();
+    assert.ok(handle, 'The packaged product must reopen after ending its first native session.');
+    await browser.switchToWindow(handle);
     await expectText('.cm-content', 'Second native disk write.');
     await expectText('.editor-preview-panel h1', 'Packaged product smoke');
+    record('process-relaunch-recovery');
     await browser.saveScreenshot(join(reportDirectory, 'product.png'));
     writeFileSync(join(reportDirectory, 'result.json'), `${JSON.stringify({
       result: 'passed',
@@ -96,7 +112,7 @@ describe('unmodified packaged Docin product', () => {
       architecture: process.arch,
       binary: process.env.PRODUCT_BINARY,
       checks: ['native-runtime', 'edit', 'preview', 'document-switch', 'native-folder-picker',
-        'whole-project-disk-save', 'subsequent-disk-save', 'reload-recovery'],
+        'whole-project-disk-save', 'subsequent-disk-save', 'process-relaunch-recovery'],
     }, null, 2)}\n`);
   });
 });

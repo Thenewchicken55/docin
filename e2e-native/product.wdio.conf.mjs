@@ -13,6 +13,8 @@ export const config = {
   runner: 'local',
   specs: [fileURLToPath(new URL('./product.spec.mjs', import.meta.url))],
   maxInstances: 1,
+  connectionRetryTimeout: 15000,
+  connectionRetryCount: 0,
   capabilities: [{ 'tauri:options': { application } }],
   framework: 'mocha',
   reporters: ['spec'],
@@ -24,7 +26,6 @@ export const config = {
   afterTest: async (_test, _context, { passed }) => {
     if (!passed) {
       const directory = process.env.PRODUCT_REPORT_DIRECTORY;
-      writeFileSync(join(directory, 'failure.txt'), await $('body').getText());
       const found = spawnSync('xdotool', ['search', '--onlyvisible', '--class', '.'], { encoding: 'utf8' });
       if (found.error) throw found.error;
       const windows = found.stdout.trim().split('\n').filter(Boolean).map(id => ({
@@ -32,12 +33,13 @@ export const config = {
         title: spawnSync('xdotool', ['getwindowname', id], { encoding: 'utf8' }).stdout.trim(),
       }));
       writeFileSync(join(directory, 'native-windows.json'), `${JSON.stringify(windows, null, 2)}\n`);
-      await browser.saveScreenshot(join(directory, 'failure.png'));
       const desktop = spawnSync('import', ['-window', 'root', join(directory, 'native-desktop.png')], {
         encoding: 'utf8',
       });
       if (desktop.error) throw desktop.error;
       if (desktop.status !== 0) throw new Error(`Native screenshot failed: ${desktop.stderr}`);
+      writeFileSync(join(directory, 'failure.txt'), await $('body').getText());
+      await browser.saveScreenshot(join(directory, 'failure.png'));
     }
   },
   mochaOpts: { timeout: 90000 },
