@@ -90,8 +90,19 @@ describe('isolated native identity migration fixture', () => {
   });
 
   after(async () => {
+    try {
+      await browser.closeWindow();
+    } catch (error) {
+      // WDIO rejects the successful response when the last window has closed.
+      if (
+        !(error instanceof Error)
+        || error.message !== 'All window handles were removed, causing WebdriverIO to close the session.'
+      ) {
+        throw error;
+      }
+    }
     assert.deepEqual(
-      await browser.closeWindow(),
+      await browser.getWindowHandles(),
       [],
       'Destroy the fixture WebView before its process is terminated.',
     );
