@@ -8,6 +8,8 @@ import pyatspi
 
 
 def descendants(node):
+    if node.getState().contains(pyatspi.STATE_DEFUNCT):
+        return
     yield node
     for child in node:
         if child is not None:
@@ -33,6 +35,8 @@ def wait_for(find, description, root=None):
 destination = os.path.realpath(sys.argv[1])
 if not os.path.isdir(destination):
     raise RuntimeError("The synthetic destination must already exist")
+if os.listdir(destination):
+    raise RuntimeError("The synthetic destination must be empty")
 
 desktop = pyatspi.Registry.getDesktop(0)
 dialog = wait_for(
@@ -59,18 +63,26 @@ if not entry.queryEditableText().setTextContents(destination):
 actual = entry.queryText().getText(0, -1)
 if actual != destination:
     raise RuntimeError(f"Native location verification failed: {actual!r}")
+if not entry.queryAction().doAction(0):
+    raise RuntimeError("The native location activation was rejected")
 
-button = wait_for(
-    lambda: [
+
+def selection_ready():
+    if os.path.isfile(os.path.join(destination, "project.json")):
+        return ["saved"]
+    return [
         node for node in descendants(dialog)
         if node.getRole() == pyatspi.ROLE_PUSH_BUTTON
         and node.name in ("Select", "_Select")
         and node.getState().contains(pyatspi.STATE_SENSITIVE)
         and node.getState().contains(pyatspi.STATE_SHOWING)
-    ],
-    "the enabled native Select button",
-    dialog,
-)
-if not button.queryAction().doAction(0):
-    raise RuntimeError("The native Select action was rejected")
-print(json.dumps({"verifiedDestination": actual, "action": "native Select"}))
+    ]
+
+
+selection = wait_for(selection_ready, "native location acceptance or enabled Select", dialog)
+action = "native location activation"
+if not isinstance(selection, str):
+    if not selection.queryAction().doAction(0):
+        raise RuntimeError("The native Select action was rejected")
+    action = "native Select"
+print(json.dumps({"verifiedDestination": actual, "action": action}))
