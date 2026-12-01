@@ -11,6 +11,7 @@ removed", so do not renumber. See the Documentation section of
 | --- | --- | --- | --- |
 | K26 | Medium | Distribution | Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized |
 | K28 | Low | Desktop identity | The production identifier still triggers a Tauri packaging warning; installed-user migration remains unimplemented |
+| K29 | Low | Native validation | The macOS synthetic migration fixture intermittently loses localStorage state between processes |
 
 ---
 
@@ -36,3 +37,17 @@ and preserve the legacy installation as a recovery copy.
 
 See [desktop-migration.md](./desktop-migration.md) for what the fixture matrix does and
 does not establish.
+
+## K29 — macOS synthetic migration persistence is intermittent
+
+The isolated fixture has reported a successful staged/workspace write, then observed
+missing localStorage state in a later process. Native migration runs
+[46557480835](https://github.com/Thenewchicken55/docin/actions/runs/46557480835) and
+[46566423906](https://github.com/Thenewchicken55/docin/actions/runs/46566423906) failed at
+different recovery boundaries; the latter returned a null workspace during `handoff-retry`.
+Unchanged runs can pass, so a green retry does not resolve this reliability issue.
+
+Investigate fixture shutdown, profile reuse and WebView persistence before relaxing any
+assertions or relying on this matrix for an identity rollout. These synthetic failures do
+not establish a production data-loss defect or validate installed-user migration; K28
+remains open.
