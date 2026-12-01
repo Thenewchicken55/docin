@@ -23,6 +23,11 @@ export const config = {
   ],
   framework: 'mocha',
   reporters: ['spec'],
+  before: async () => {
+    const [windowHandle] = await browser.getWindowHandles();
+    if (!windowHandle) throw new Error('The native fixture window did not open.');
+    await browser.switchToWindow(windowHandle);
+  },
   mochaOpts: {
     timeout: 90000,
   },

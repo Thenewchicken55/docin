@@ -45,6 +45,9 @@ The WebDriver server is compiled only with the explicit `native-test` Cargo feat
 listens on loopback. Its Tauri configuration and minimal capability are separate from the
 release configuration. The regular frontend imports no WDIO package, the production build
 does not enable global Tauri APIs, and the release identifier/capabilities remain unchanged.
+The WDIO setup explicitly selects the fixture's single WebDriver window before DOM
+interactions. This avoids the service's optional Tauri API focus-recovery hook, which is not
+available because the fixture deliberately disables global Tauri APIs.
 
 ## What it does not verify
 
