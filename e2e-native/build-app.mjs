@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -8,7 +9,10 @@ if (!['legacy', 'proposed'].includes(variant)) {
 
 const root = process.cwd();
 const fixtureRoot = resolve(root, 'e2e-native', 'app');
+const fixtureIcon = resolve(fixtureRoot, 'src-tauri', 'icons', 'icon.png');
 const tauriCli = resolve(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+mkdirSync(resolve(fixtureRoot, 'src-tauri', 'icons'), { recursive: true });
+copyFileSync(resolve(root, 'src-tauri', 'icons', 'icon.png'), fixtureIcon);
 const args = [
   tauriCli,
   'build',

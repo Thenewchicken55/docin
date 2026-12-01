@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -53,6 +53,7 @@ const configFiles = [
   'e2e-native/app/src-tauri/capabilities/native-test.json',
   'e2e-native/app/src-tauri/Cargo.toml',
   'e2e-native/app/src-tauri/Cargo.lock',
+  'e2e-native/app/src-tauri/icons/icon.png',
   'e2e-native/vite.config.ts',
   'e2e-native/index.html',
   'e2e-native/fixture.ts',
@@ -106,5 +107,6 @@ const report = {
   ],
 };
 
+mkdirSync(artifactDirectory, { recursive: true });
 writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 console.log(`Wrote compatibility report to ${reportPath}`);

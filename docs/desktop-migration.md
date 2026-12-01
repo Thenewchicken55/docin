@@ -22,7 +22,9 @@ The fixture does not import `@tauri-apps/api`. Its build invokes the Tauri CLI's
 `--ignore-version-mismatches` option because the repository's unused frontend API package
 is 2.13.x while the isolated Rust fixture is 2.10.0; this avoids the CLI's false-positive
 for an API the fixture never uses. The Tauri Rust/runtime/plugin versions themselves are
-locked to a compatible 2.10.0 set.
+locked to a compatible 2.10.0 set. The build harness copies the production PNG icon into
+the fixture crate's ignored `icons/` directory because `generate_context!()` also requires
+the conventional local icon path when compiling non-Windows targets.
 
 The legacy-ID build writes a synthetic workspace to its own app storage, exits, and is
 launched again to verify persisted state. The proposed-ID build is then launched to verify
