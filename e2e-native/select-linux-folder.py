@@ -26,8 +26,16 @@ def wait_for(find, description, root=None):
             return matches[0]
         time.sleep(0.1)
     controls = [
-        (node.getRoleName(), node.name)
+        {
+            "role": node.getRoleName(),
+            "name": node.name,
+            "states": [str(state) for state in node.getState().getStates()],
+            "text": node.queryText().getText(0, -1)
+            if node.getState().contains(pyatspi.STATE_EDITABLE) else None,
+        }
         for node in islice(descendants(root if root is not None else desktop), 200)
+        if node.getRole() == pyatspi.ROLE_PUSH_BUTTON
+        or node.getState().contains(pyatspi.STATE_EDITABLE)
     ]
     raise RuntimeError(f"Timed out waiting for {description}; native controls: {controls!r}")
 

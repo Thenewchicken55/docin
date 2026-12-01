@@ -33,6 +33,11 @@ export const config = {
       }));
       writeFileSync(join(directory, 'native-windows.json'), `${JSON.stringify(windows, null, 2)}\n`);
       await browser.saveScreenshot(join(directory, 'failure.png'));
+      const desktop = spawnSync('import', ['-window', 'root', join(directory, 'native-desktop.png')], {
+        encoding: 'utf8',
+      });
+      if (desktop.error) throw desktop.error;
+      if (desktop.status !== 0) throw new Error(`Native screenshot failed: ${desktop.stderr}`);
     }
   },
   mochaOpts: { timeout: 90000 },
