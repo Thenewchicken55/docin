@@ -4,11 +4,14 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { defaultKeymap, indentWithTab, history, historyKeymap } from '@codemirror/commands';
+import { search, searchKeymap } from '@codemirror/search';
 import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { CollapsibleToolbar } from '../toolbar/CollapsibleToolbar';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
-import { saveWorkspace } from '../../lib/files/desktopWorkspace';
+import { useEditorCommands } from '../../lib/editor/commands';
+import { attachEditorCommands, detachEditorCommands, refreshEditorHistory } from '../../lib/editor/activeEditor';
+import { searchFeedback } from '../../lib/editor/searchFeedback';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
 
@@ -26,7 +29,15 @@ function createExtensions() {
     bracketMatching(),
     foldGutter(),
     markdown(),
-    keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+    search({ top: true }),
+    searchFeedback,
+    keymap.of([
+      { key: 'Mod-h', mac: 'Mod-Alt-f', run: () => useEditorCommands.getState().commands?.replace() ?? false },
+      ...searchKeymap,
+      ...defaultKeymap,
+      ...historyKeymap,
+      indentWithTab,
+    ]),
   ];
 }
 
@@ -40,9 +51,11 @@ function createSettings(fontSize: number, showLineNumbers: boolean, wordWrap: bo
       '.cm-content': { padding: '12px 0' },
       '.cm-gutters': { background: 'var(--bg-secondary)', borderRight: '1px solid var(--border)', color: 'var(--text-muted)' },
       '.cm-activeLineGutter': { background: 'var(--bg-hover)' },
-      '.cm-activeLine': { background: 'var(--bg-hover)' },
-      '.cm-selectionBackground': { background: 'var(--accent-dim) !important' },
+      '.cm-activeLine': { background: 'transparent', boxShadow: 'inset 0 -1px var(--border)' },
+      '.cm-selectionBackground': { background: 'var(--accent-dim) !important', opacity: '0.35' },
       '.cm-cursor': { borderLeftColor: 'var(--accent)' },
+      '.cm-panels': { background: 'var(--bg-secondary)', color: 'var(--text-primary)' },
+      '.cm-search-feedback': { padding: '4px 8px', color: 'var(--text-primary)' },
     }, { dark }),
     ...(dark ? [oneDark] : [syntaxHighlighting(defaultHighlightStyle)]),
   ];
@@ -76,8 +89,8 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
       ...createSettings(fontSize, showLineNumbers, wordWrap, resolvedTheme === 'dark'),
       EditorView.updateListener.of(update => {
         if (update.docChanged && path) updateFileContent(path, update.state.doc.toString());
+        refreshEditorHistory(update.view);
       }),
-      keymap.of([{ key: 'Mod-s', run: () => { void saveWorkspace(); return true; } }]),
     ],
     [fontSize, showLineNumbers, wordWrap, resolvedTheme, path, updateFileContent]
   );
@@ -108,6 +121,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
 
     return () => {
       cache.states.set(identity, { state: view.state, scroll: view.scrollSnapshot() });
+      detachEditorCommands(view);
       view.destroy();
       viewRef.current = null;
     };
@@ -121,12 +135,17 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
         doc: content,
         extensions: [extensions, configuration.of(settings)],
       }));
+      refreshEditorHistory(view);
     }
   }, [content, extensions, configuration, settings, workspaceRevision]);
 
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: configuration.reconfigure(settings) });
-  }, [settings, extensions, configuration, workspaceRevision]);
+    const view = viewRef.current;
+    if (view && path) {
+      view.dispatch({ effects: configuration.reconfigure(settings) });
+      attachEditorCommands(view, path);
+    }
+  }, [settings, extensions, configuration, workspaceRevision, path, identity]);
 
   const handleInsert = useCallback(
     (value: string) => {

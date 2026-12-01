@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { useEditorCommands } from '../lib/editor/commands';
 
 type MenuBarProps = {
   onNewFile?: () => void;
@@ -37,6 +38,7 @@ export function MenuBar({
   const toggleAutoSave = useWorkspaceStore((s) => s.toggleAutoSave);
   const autoSave = useWorkspaceStore((s) => s.autoSave);
   const selectedPath = useWorkspaceStore((s) => s.selectedPath);
+  const { commands, canUndo, canRedo } = useEditorCommands();
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -76,11 +78,11 @@ export function MenuBar({
     edit: {
       label: 'Edit',
       items: [
-        { label: 'Undo', shortcut: '⌘Z', disabled: true },
-        { label: 'Redo', shortcut: '⌘⇧Z', disabled: true },
+        { label: 'Undo', shortcut: '⌘Z', disabled: !canUndo, action: () => { close(); commands?.undo(); } },
+        { label: 'Redo', shortcut: '⌘⇧Z', disabled: !canRedo, action: () => { close(); commands?.redo(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Find', shortcut: '⌘F', disabled: true },
-        { label: 'Replace', shortcut: '⌘H', disabled: true },
+        { label: 'Find', shortcut: '⌘F', disabled: !commands, action: () => { close(); commands?.find(); } },
+        { label: 'Replace', shortcut: '⌘H', disabled: !commands, action: () => { close(); commands?.replace(); } },
       ],
     },
     view: {

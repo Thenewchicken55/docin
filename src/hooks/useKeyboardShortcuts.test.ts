@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, fireEvent } from '@testing-library/react';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { useWorkspaceStore } from '../store/workspaceStore';
 
@@ -14,6 +14,19 @@ beforeEach(() => {
 });
 
 describe('useKeyboardShortcuts', () => {
+  it('does not repeat an editor-handled shortcut or intercept ordinary dialog inputs', () => {
+    const onSave = vi.fn();
+    renderHook(() => useKeyboardShortcuts({ onSave }));
+    const handled = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true });
+    handled.preventDefault();
+    act(() => window.dispatchEvent(handled));
+    const input = document.createElement('input');
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: 's', ctrlKey: true });
+    input.remove();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('saves on Ctrl/Cmd+S', () => {
     const onSave = vi.fn();
     renderHook(() => useKeyboardShortcuts({ onSave }));

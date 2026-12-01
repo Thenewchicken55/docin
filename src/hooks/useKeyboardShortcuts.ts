@@ -1,5 +1,7 @@
 import { useEffect, useCallback } from 'react';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { useEditorCommands } from '../lib/editor/commands';
+import { isApplePlatform } from '../lib/platform';
 
 type KeyboardShortcutHandlers = {
   onNewFile?: () => void;
@@ -16,9 +18,21 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers) {
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [role="dialog"]')) return;
       const mod = e.metaKey || e.ctrlKey;
       // Shift (and caps lock) make `key` uppercase in real browsers.
       const key = e.key.toLowerCase();
+
+      const replace = isApplePlatform() ? key === 'f' && e.altKey : key === 'h';
+      if (mod && (replace || key === 'f')) {
+        const commands = useEditorCommands.getState().commands;
+        if (commands) {
+          e.preventDefault();
+          if (replace) commands.replace();
+          else commands.find();
+        }
+      }
 
       if (mod && key === 's') {
         e.preventDefault();

@@ -1,0 +1,70 @@
+import { EditorView } from '@codemirror/view';
+import { undo, redo, undoDepth, redoDepth } from '@codemirror/commands';
+import { openSearchPanel } from '@codemirror/search';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { useEditorCommands } from './commands';
+
+let activeView: EditorView | null = null;
+
+function revealSource() {
+  const workspace = useWorkspaceStore.getState();
+  if (workspace.editorMode === 'preview') workspace.setEditorMode('split');
+}
+
+export function refreshEditorHistory(view: EditorView) {
+  if (activeView !== view) return;
+  const canUndo = undoDepth(view.state) > 0;
+  const canRedo = redoDepth(view.state) > 0;
+  const current = useEditorCommands.getState();
+  if (current.canUndo !== canUndo || current.canRedo !== canRedo) {
+    useEditorCommands.setState({ canUndo, canRedo });
+  }
+}
+
+export function attachEditorCommands(view: EditorView, path: string) {
+  activeView = view;
+  const edit = (command: (view: EditorView) => boolean) => () => {
+    if (activeView !== view) return false;
+    revealSource();
+    const result = command(view);
+    view.focus();
+    return result;
+  };
+  const find = (replace: boolean) => () => {
+    if (activeView !== view) return false;
+    revealSource();
+    openSearchPanel(view);
+    requestAnimationFrame(() => {
+      if (activeView === view) {
+        view.dom.querySelector<HTMLInputElement>(`input[name="${replace ? 'replace' : 'search'}"]`)?.focus();
+      }
+    });
+    return true;
+  };
+  useEditorCommands.setState({
+    path,
+    commands: {
+      undo: edit(undo),
+      redo: edit(redo),
+      find: find(false),
+      replace: find(true),
+      navigate: (line) => {
+        if (activeView !== view) return;
+        revealSource();
+        const position = view.state.doc.line(Math.max(1, Math.min(view.state.doc.lines, line))).from;
+        view.dispatch({
+          selection: { anchor: position },
+          effects: EditorView.scrollIntoView(position, { y: 'center' }),
+        });
+        view.focus();
+      },
+    },
+  });
+  refreshEditorHistory(view);
+}
+
+export function detachEditorCommands(view: EditorView) {
+  if (activeView !== view) return;
+  activeView = null;
+  useEditorCommands.setState({ path: null, commands: null, canUndo: false, canRedo: false });
+}

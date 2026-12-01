@@ -14,7 +14,7 @@ describe('MenuBar', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('disables menu items that are not implemented yet', () => {
+  it('disables undo when there is no active editor history', () => {
     render(<MenuBar />);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     expect((screen.getByRole('menuitem', { name: /Undo/ }) as HTMLButtonElement).disabled).toBe(true);

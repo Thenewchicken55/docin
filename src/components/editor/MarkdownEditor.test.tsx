@@ -5,6 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { undo, undoDepth } from '@codemirror/commands';
 import { MarkdownEditor } from './MarkdownEditor';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { useEditorCommands } from '../../lib/editor/commands';
 import type { DocumentFile } from '../../types/workspace';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -37,6 +38,54 @@ function StoreEditor() {
 }
 
 describe('MarkdownEditor', () => {
+  it('publishes live undo/redo availability and invokes commands without editor focus', async () => {
+    const user = userEvent.setup();
+    const { container, unmount } = render(<StoreEditor />);
+    const view = getEditor(container);
+    expect(useEditorCommands.getState().canUndo).toBe(false);
+    act(() => view.dispatch({ changes: { from: 0, insert: 'Edit ' } }));
+    await user.click(screen.getByRole('button', { name: /preview/i }));
+    expect(useEditorCommands.getState().canUndo).toBe(true);
+    act(() => { expect(useEditorCommands.getState().commands?.undo()).toBe(true); });
+    expect(view.state.doc.toString()).toBe(mockFile.content);
+    expect(useWorkspaceStore.getState().editorMode).toBe('split');
+    expect(useEditorCommands.getState().canUndo).toBe(false);
+    expect(useEditorCommands.getState().canRedo).toBe(true);
+    act(() => { expect(useEditorCommands.getState().commands?.redo()).toBe(true); });
+    expect(view.state.doc.toString()).toBe(`Edit ${mockFile.content}`);
+    const stale = useEditorCommands.getState().commands;
+    unmount();
+    expect(useEditorCommands.getState().commands).toBeNull();
+    expect(stale?.undo()).toBe(false);
+  });
+
+  it('opens real search/replace controls and replaces every match', async () => {
+    const user = userEvent.setup();
+    render(<StoreEditor />);
+    act(() => { useEditorCommands.getState().commands?.replace(); });
+    await user.type(screen.getByRole('textbox', { name: 'Find' }), 'is');
+    await user.type(screen.getByRole('textbox', { name: 'Replace' }), 'WAS');
+    await user.click(screen.getByRole('button', { name: 'replace all' }));
+    expect(useWorkspaceStore.getState().files[0].content).toBe('# Hello World\n\nThWAS WAS a test file.');
+  });
+
+  it('shows no-match and invalid-regexp feedback, then clears it for a valid match', async () => {
+    const user = userEvent.setup();
+    render(<StoreEditor />);
+    act(() => { useEditorCommands.getState().commands?.find(); });
+    const find = screen.getByRole('textbox', { name: 'Find' });
+    await user.type(find, 'absent phrase');
+    expect(screen.getByText('No matches found.')).toBeVisible();
+    await user.clear(find);
+    await user.type(find, '[[', { skipClick: true });
+    await user.click(screen.getByRole('checkbox', { name: 'regexp' }));
+    expect(screen.getByText('Invalid regular expression.')).toBeVisible();
+    await user.clear(find);
+    await user.type(find, 'Hello');
+    expect(screen.queryByText('Invalid regular expression.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No matches found.')).not.toBeInTheDocument();
+  });
+
   it('keeps following Markdown blocks separated when inserting a toolbar snippet', async () => {
     const user = userEvent.setup();
     render(<StoreEditor />);
