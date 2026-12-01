@@ -773,6 +773,33 @@ button {
   color: var(--text-secondary);
 }
 
+.md-preview blockquote.md-callout {
+  border-left-color: var(--md-callout-accent);
+}
+
+.md-preview .md-callout-label {
+  display: block;
+  margin-bottom: 0.25em;
+  color: var(--md-callout-accent);
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.md-preview .md-callout-note { --md-callout-accent: #58a6ff; }
+.md-preview .md-callout-tip { --md-callout-accent: #3fb950; }
+.md-preview .md-callout-important { --md-callout-accent: #bc8cff; }
+.md-preview .md-callout-warning { --md-callout-accent: #d29922; }
+.md-preview .md-callout-caution { --md-callout-accent: #f0883e; }
+.md-preview .md-callout-error { --md-callout-accent: #f85149; }
+
+[data-theme="light"] .md-preview .md-callout-note { --md-callout-accent: #0969da; }
+[data-theme="light"] .md-preview .md-callout-tip { --md-callout-accent: #1a7f37; }
+[data-theme="light"] .md-preview .md-callout-important { --md-callout-accent: #8250df; }
+[data-theme="light"] .md-preview .md-callout-warning { --md-callout-accent: #9a6700; }
+[data-theme="light"] .md-preview .md-callout-caution { --md-callout-accent: #bc4c00; }
+[data-theme="light"] .md-preview .md-callout-error { --md-callout-accent: #cf222e; }
+
 .md-preview code.md-inline-code {
   padding: 0.2em 0.4em;
   font-family: var(--font-mono);

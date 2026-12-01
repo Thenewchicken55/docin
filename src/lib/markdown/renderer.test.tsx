@@ -51,3 +51,60 @@ describe('MarkdownPreview fenced code', () => {
     expect(container.querySelector('span.hljs-string')).toBeInTheDocument();
   });
 });
+
+describe('MarkdownPreview typed callouts', () => {
+  it.each(['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION', 'ERROR'])('renders the %s label and formatted body', type => {
+    const { container } = render(
+      <MarkdownPreview content={`> [!${type}]\n> Body with **emphasis** and a second line.\n>\n> - One\n> - Two`} />,
+    );
+    const callout = container.querySelector(`blockquote.md-callout-${type.toLowerCase()}`);
+
+    expect(callout).toBeInTheDocument();
+    expect(callout).toHaveAttribute('data-callout-type', type);
+    expect(screen.getByText(type)).toBeInTheDocument();
+    expect(callout?.querySelector('strong')).toHaveTextContent('emphasis');
+    expect(callout?.querySelectorAll('li')).toHaveLength(2);
+    expect(callout).not.toHaveAttribute('role', 'alert');
+  });
+
+  it('updates callout type and body when the Markdown changes', () => {
+    const { container, rerender } = render(<MarkdownPreview content={'> [!NOTE]\n> Original'} />);
+    expect(container.querySelector('.md-callout-note')).toBeInTheDocument();
+    rerender(<MarkdownPreview content={'> [!WARNING]\n> Updated'} />);
+
+    expect(container.querySelector('.md-callout-note')).not.toBeInTheDocument();
+    expect(container.querySelector('.md-callout-warning')).toBeInTheDocument();
+    expect(screen.getByText('Updated')).toBeInTheDocument();
+  });
+
+  it('leaves escaped, unknown, non-initial, nested, and code markers unchanged', () => {
+    const markdown = [
+      '> \\[!NOTE]\n> Escaped',
+      '',
+      '> [!CUSTOM]\n> Unknown',
+      '',
+      '> Existing text\n> [!TIP]',
+      '',
+      '> - List item\n>   [!ERROR]',
+      '',
+      '```markdown',
+      '> [!WARNING]',
+      '```',
+    ].join('\n');
+    const { container } = render(<MarkdownPreview content={markdown} />);
+
+    expect(container.querySelector('.md-callout')).not.toBeInTheDocument();
+    expect(screen.getByText(/^\[!NOTE\]\s*Escaped$/)).toBeInTheDocument();
+    expect(screen.getByText(/^\[!CUSTOM\]\s*Unknown$/)).toBeInTheDocument();
+    expect(container.querySelector('code')).toHaveTextContent('> [!WARNING]');
+  });
+
+  it('renders an empty callout without an empty paragraph', () => {
+    const { container } = render(<MarkdownPreview content="> [!ERROR]" />);
+    const callout = container.querySelector('blockquote.md-callout-error');
+
+    expect(callout).toBeInTheDocument();
+    expect(screen.getByText('ERROR')).toBeInTheDocument();
+    expect(callout?.querySelector('p')).not.toBeInTheDocument();
+  });
+});

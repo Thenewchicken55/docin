@@ -5,11 +5,17 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Components } from 'react-markdown';
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { headingSlug } from './headingParser';
+import { CALLOUT_TYPES, remarkCallouts } from './callouts';
 
 const markdownSchema = {
   ...defaultSchema,
   attributes: {
     ...defaultSchema.attributes,
+    blockquote: [
+      ...(defaultSchema.attributes?.blockquote ?? []),
+      ['className', 'md-callout', ...CALLOUT_TYPES.map(type => `md-callout-${type.toLowerCase()}`)],
+      ['dataCalloutType', ...CALLOUT_TYPES],
+    ],
     code: [
       ...(defaultSchema.attributes?.code ?? []),
       ['className', /^language-[\w-]+$/],
@@ -18,12 +24,12 @@ const markdownSchema = {
 };
 
 const components: Components = {
-  table: ({ children, ...props }) => (
+  table: ({ children, node: _node, ...props }) => (
     <div className="md-table-wrapper">
       <table {...props}>{children}</table>
     </div>
   ),
-  pre: ({ children, ...props }) => {
+  pre: ({ children, node: _node, ...props }) => {
     const code = Children.only(children);
     if (!isValidElement<{ className?: string; children?: React.ReactNode }>(code)) {
       return <pre {...props}>{children}</pre>;
@@ -43,15 +49,26 @@ const components: Components = {
   code: ({ className, children, node: _node, ...props }) => (
     <code className={className ?? 'md-inline-code'} {...props}>{children}</code>
   ),
-  a: ({ href, children, ...props }) => {
+  a: ({ href, children, node: _node, ...props }) => {
     const external = !href?.startsWith('#');
     return (
       <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} {...props}>{children}</a>
     );
   },
-  blockquote: ({ children, ...props }) => (
-    <blockquote className="md-blockquote" {...props}>{children}</blockquote>
-  ),
+  blockquote: ({ children, className, node: _node, ...props }) => {
+    const attributes = props as typeof props & { 'data-callout-type'?: unknown; dataCalloutType?: unknown };
+    const typeValue = attributes['data-callout-type'] ?? attributes.dataCalloutType;
+    const type = CALLOUT_TYPES.find(item => item === typeValue);
+    return (
+      <blockquote
+        className={`md-blockquote${className ? ` ${className}` : ''}`}
+        data-callout-type={type}
+      >
+        {type && <span className="md-callout-label">{type}</span>}
+        {children}
+      </blockquote>
+    );
+  },
 };
 
 type MarkdownPreviewProps = {
@@ -93,7 +110,7 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
     <div ref={containerRef} className={`md-preview ${className ?? ''}`}>
       {highlightError && <p role="status">Syntax highlighting could not load; code is shown as plain text.</p>}
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkCallouts]}
         rehypePlugins={[
           [rehypeSanitize, markdownSchema],
           ...(highlight ? [highlight] : []),
