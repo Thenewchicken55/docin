@@ -10,7 +10,7 @@ removed", so do not renumber. See the Documentation section of
 | ID | Severity | Area | Summary |
 | --- | --- | --- | --- |
 | K26 | Medium | Distribution | Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized |
-| K28 | Low | Desktop identity | The application identifier ends in `.app`, triggering a Tauri packaging warning |
+| K28 | Low | Desktop identity | The production identifier still triggers a Tauri packaging warning; installed-user migration remains unimplemented |
 
 ---
 
@@ -27,9 +27,12 @@ See [releases.md](./releases.md).
 ## K28 — Application identifier needs a deliberate migration
 
 Tauri warns that `com.docin.app` ends with `.app`, conflicting with the macOS bundle
-extension. The maintainer has selected `io.github.thenewchicken55.docin`, but adoption is
-blocked on a verified legacy storage migration. Windows/Linux derive webview directories
-from the application identifier; macOS WebKit storage cannot safely be assumed to migrate
-by copying that same directory. Keep `com.docin.app` until clean-install and upgrade tests on
-all platforms prove recovery of existing documents and preferences. Do not read or copy a
-real user's profile during development; use isolated synthetic fixtures.
+extension. `io.github.thenewchicken55.docin` remains the proposed identity, but the
+production identifier must stay `com.docin.app` until a separately approved bridge and
+installed-user migration are implemented and validated. The synthetic cross-platform
+fixture is not proof that installed v0.1.1 users can migrate automatically. Do not read or
+copy a real user's profile or opaque browser/WebView databases; use the isolated fixtures
+and preserve the legacy installation as a recovery copy.
+
+See [desktop-migration.md](./desktop-migration.md) for what the fixture matrix does and
+does not establish.

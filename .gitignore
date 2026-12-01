@@ -5,6 +5,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-native-test/
 dist-ssr/
 coverage/
 *.local
@@ -29,6 +30,9 @@ vite.config.js
 
 # Tauri
 src-tauri/target/
+e2e-native/app/src-tauri/target/
+e2e-native/app/src-tauri/gen/
+e2e-native/artifacts/
 
 # Playwright
 test-results/

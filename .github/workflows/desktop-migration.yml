@@ -1,0 +1,119 @@
+name: Desktop identity migration
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+    paths:
+      - '.github/workflows/desktop-migration.yml'
+      - 'e2e-native/**'
+      - 'src-tauri/**'
+      - 'src/lib/persistence/migrateWorkspace.ts'
+      - 'src/lib/project/format.ts'
+      - 'package.json'
+      - 'bun.lock'
+      - 'vite.config.ts'
+      - 'src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-migration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  migration:
+    name: ${{ matrix.os }} native migration
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - macos-latest
+          - ubuntu-22.04
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            e2e-native/app/src-tauri -> target
+          key: desktop-migration-${{ matrix.os }}
+
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf xauth xdg-utils xvfb
+
+      - name: Install JavaScript dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build production frontend and verify test isolation
+        run: |
+          bun run build
+          node e2e-native/check-production-isolation.mjs
+
+      - name: Build native-test fixture frontend
+        run: bun run build:native-fixture
+
+      - name: Check default Rust build and formatting
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check --config tab_spaces=2
+          cargo check --manifest-path src-tauri/Cargo.toml --locked
+          cargo test --manifest-path src-tauri/Cargo.toml --locked
+          cargo fmt --manifest-path e2e-native/app/src-tauri/Cargo.toml -- --check --config tab_spaces=2
+
+      - name: Build legacy identity fixture
+        run: |
+          node e2e-native/build-app.mjs legacy
+          node e2e-native/copy-app.mjs legacy
+
+      - name: Build proposed identity fixture
+        run: |
+          node e2e-native/build-app.mjs proposed
+          node e2e-native/copy-app.mjs proposed
+
+      - name: Run isolated native migration scenarios
+        id: native-migration
+        run: node e2e-native/run-scenarios.mjs
+
+      - name: Write compatibility report
+        if: always()
+        env:
+          NATIVE_MATRIX_STATUS: ${{ steps.native-migration.outcome }}
+        run: node e2e-native/write-report.mjs
+
+      - name: Upload compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-migration-${{ runner.os }}
+          path: |
+            e2e-native/artifacts/compatibility-report.json
+            e2e-native/artifacts/scenarios.json
+          if-no-files-found: warn
+          retention-days: 30

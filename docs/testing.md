@@ -87,6 +87,25 @@ Components:
 only layer that can see layout, stacking and real keyboard events — jsdom happily passes a
 dialog that renders underneath its overlay.
 
+## Native identity migration fixture
+
+`bun run build:native-fixture` creates the isolated test page in `dist-native-test/`.
+After building and copying both fixture variants with `node e2e-native/build-app.mjs legacy`,
+`node e2e-native/copy-app.mjs legacy`, and the corresponding `proposed` commands,
+`bun run test:native-migration` runs the relaunch-separated WDIO scenarios. The workflow
+performs those steps on fresh hosted Windows, macOS, and Linux profiles, covering legacy
+persistence/relaunch, clean proposed-ID isolation, bounded versioned snapshot handoff,
+retry/rollback, and test-only data retention. Linux runs under Xvfb. No app profile from a
+developer machine is used.
+
+These are synthetic fixture results, not an automatic migration bridge or a claim that
+installed v0.1.1 users can migrate. The fixture uses a separate Cargo app pinned to
+Tauri 2.10.0 for compatibility with the published embedded driver; production remains on
+Tauri 2.13.x and contains no driver dependency. The driver is only compiled by the fixture's
+explicit `native-test` feature/configuration; the ordinary production identifier, frontend,
+and capabilities stay unchanged. See [desktop-migration.md](./desktop-migration.md) and
+keep K28 open until a separately approved installed-user migration is validated.
+
 | Spec | Covers |
 | --- | --- |
 | `e2e/app.spec.ts` | shell, tree, selection, typing updates the preview, modes, theme, View menu |

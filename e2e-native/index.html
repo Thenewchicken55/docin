@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Docin native migration fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Native migration fixture</h1>
+      <p>This test-only page stores synthetic migration state in this app identity.</p>
+      <p id="status" role="status" aria-live="polite">Starting fixture…</p>
+      <pre id="workspace" aria-label="Persisted workspace"></pre>
+      <label for="snapshot">Versioned app-owned snapshot</label>
+      <textarea id="snapshot" rows="12"></textarea>
+      <div>
+        <button data-action="seed-legacy">Seed legacy workspace</button>
+        <button data-action="seed-target">Seed existing target workspace</button>
+        <button data-action="export">Export snapshot</button>
+        <button data-action="import">Import snapshot</button>
+        <button data-action="interrupt-stage">Interrupt after staging</button>
+        <button data-action="retry">Retry staged snapshot</button>
+        <button data-action="interrupt-commit">Interrupt after workspace write</button>
+        <button data-action="clear-fixture">Clear fixture-owned data</button>
+        <button data-action="bad-malformed">Try malformed snapshot</button>
+        <button data-action="bad-older">Try older snapshot</button>
+        <button data-action="bad-oversized">Try oversized snapshot</button>
+        <button data-action="bad-file-oversize">Try oversized document</button>
+        <button data-action="bad-file-count">Try excessive document count</button>
+        <button data-action="bad-project-oversize">Try oversized project</button>
+      </div>
+    </main>
+    <script type="module" src="./fixture.ts"></script>
+  </body>
+</html>

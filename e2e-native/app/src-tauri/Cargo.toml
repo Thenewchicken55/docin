@@ -1,0 +1,19 @@
+[package]
+name = "docin"
+version = "0.1.1"
+description = "Synthetic native identity migration fixture"
+authors = ["Docin contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.90"
+
+[build-dependencies]
+tauri-build = { version = "=2.5.4", features = [] }
+
+[dependencies]
+tauri = { version = "=2.10.0", features = [] }
+tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
+
+[features]
+default = []
+native-test = ["dep:tauri-plugin-wdio-webdriver"]

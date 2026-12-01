@@ -11,6 +11,7 @@
     "setup:hooks": "node scripts/setup-git-hooks.mjs",
     "dev": "vite --config vite.config.ts",
     "build": "tsc -b && vite build --config vite.config.ts",
+    "build:native-fixture": "vite build --config e2e-native/vite.config.ts --mode native-test",
     "preview": "vite preview --config vite.config.ts",
     "tauri": "tauri",
     "test": "vitest run",
@@ -20,6 +21,7 @@
     "lint:fix": "eslint src --fix",
     "type-check": "tsc -b",
     "check:release": "node scripts/check-release.mjs",
+    "test:native-migration": "node e2e-native/run-scenarios.mjs",
     "test:e2e": "bun run build && playwright test"
   },
   "dependencies": {
@@ -67,6 +69,11 @@
     "@types/node": "^24.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "5.1.2",
+    "@wdio/cli": "9.33.1",
+    "@wdio/local-runner": "9.33.1",
+    "@wdio/mocha-framework": "9.33.1",
+    "@wdio/spec-reporter": "9.33.1",
+    "@wdio/tauri-service": "1.5.1",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
