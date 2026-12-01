@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { lazy, Suspense, useState, useCallback, useRef, useEffect } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   FileText,
@@ -14,7 +14,7 @@ import type { DocumentFile } from '../../types/workspace';
 import type { WorkspaceState } from '../../store/workspaceStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { FileNameForm } from '../FileNameForm';
-import { OutlinePanel } from './OutlinePanel';
+const OutlinePanel = lazy(() => import('./OutlinePanel').then(module => ({ default: module.OutlinePanel })));
 
 type SidebarTabsProps = {
   files: DocumentFile[];
@@ -73,10 +73,10 @@ export function SidebarTabs({
             onDeleteFile={onDeleteFile}
           />
         ) : (
-          <OutlinePanel
+          <Suspense fallback={<p role="status">Loading outline...</p>}><OutlinePanel
             markdown={markdown}
             onInsertReference={onInsertReference}
-          />
+          /></Suspense>
         )}
       </div>
       <div className="sidebar-footer">

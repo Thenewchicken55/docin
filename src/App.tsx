@@ -14,7 +14,7 @@ import { flushWorkspacePersistence, useWorkspaceStore } from './store/workspaceS
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useUnsupportedViewport } from './hooks/useUnsupportedViewport';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
-import { lintReferences } from './lib/linting/referenceParser';
+import type { LintError } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
 import { cancelWorkspaceOverwrite, isDesktop, openDesktopWorkspace, resetWorkspaceDestination, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
 import { isMarkdownPath } from './lib/project/format';
@@ -72,15 +72,20 @@ function Workspace() {
     [files, selectedPath]
   );
 
-  const [lintErrors, setLintErrors] = useState<ReturnType<typeof lintReferences>>([]);
+  const [lintErrors, setLintErrors] = useState<LintError[]>([]);
 
   useEffect(() => {
+    let disposed = false;
     const timer = setTimeout(() => {
       if (selectedFile && isMarkdownPath(selectedFile.path)) {
-        setLintErrors(lintReferences(selectedFile.content));
+        void import('./lib/linting/referenceParser').then(({ lintReferences }) => {
+          if (!disposed) setLintErrors(lintReferences(selectedFile.content));
+        }).catch(error => {
+          if (!disposed) setLintErrors([{ type: 'index_error', reference: '', line: 1, message: `Reference checking could not load: ${String(error)}` }]);
+        });
       } else setLintErrors([]);
     }, 800);
-    return () => clearTimeout(timer);
+    return () => { disposed = true; clearTimeout(timer); };
   }, [selectedFile, selectedFile?.content]);
 
   const [newFileOpen, setNewFileOpen] = useState(false);

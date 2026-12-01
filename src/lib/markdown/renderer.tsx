@@ -5,7 +5,7 @@ import type rehypeHighlight from 'rehype-highlight';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Components } from 'react-markdown';
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
-import { headingSlug } from './headingParser';
+import { remarkHeadingIds } from './headingParser';
 import { CALLOUT_TYPES, remarkCallouts } from './callouts';
 import { MermaidDiagram } from './MermaidDiagram';
 
@@ -54,7 +54,7 @@ const components: Components = {
   a: ({ href, children, node: _node, ...props }) => {
     const external = !href?.startsWith('#');
     return (
-      <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} {...props}>{children}</a>
+      <a href={href?.startsWith('#') && !/^#figure-\d+$/.test(href) ? `#user-content-${href.slice(1)}` : href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} {...props}>{children}</a>
     );
   },
   blockquote: ({ children, className, node: _node, ...props }) => {
@@ -96,10 +96,6 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
 
   useEffect(() => {
     if (containerRef.current) {
-      const headings = containerRef.current.querySelectorAll('h1, h2, h3, h4, h5, h6');
-      headings.forEach((heading) => {
-        heading.id = headingSlug(heading.textContent || '');
-      });
       containerRef.current.querySelectorAll('em').forEach(caption => {
         const number = caption.textContent?.match(/^Figure\s+(\d+):/)?.[1];
         if (number) caption.id = `figure-${number}`;
@@ -112,7 +108,7 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
     <div ref={containerRef} className={`md-preview ${className ?? ''}`}>
       {highlightError && <p role="status">Syntax highlighting could not load; code is shown as plain text.</p>}
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkCallouts]}
+        remarkPlugins={[remarkGfm, remarkCallouts, remarkHeadingIds]}
         rehypePlugins={[
           [rehypeSanitize, markdownSchema],
           ...(highlight ? [highlight] : []),

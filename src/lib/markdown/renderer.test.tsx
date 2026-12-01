@@ -3,11 +3,18 @@ import { render, screen } from '@testing-library/react';
 import { MarkdownPreview } from './renderer';
 
 describe('MarkdownPreview reference targets', () => {
+  it('renders canonical duplicate and Unicode anchors without exposing clobbering IDs', () => {
+    render(<MarkdownPreview content={'# **Über** 世界\n\n# Same\n\n# Same\n\n# location\n\n[Jump](#same-1)'} />);
+    expect(screen.getAllByRole('heading').map(heading => heading.id)).toEqual([
+      'user-content-über-世界', 'user-content-same', 'user-content-same-1', 'user-content-location',
+    ]);
+    expect(screen.getByRole('link', { name: 'Jump' })).toHaveAttribute('href', '#user-content-same-1');
+  });
   it('updates heading anchors when the displayed heading is edited', () => {
     const { rerender } = render(<MarkdownPreview content="# Before" />);
-    expect(screen.getByRole('heading', { name: 'Before' })).toHaveAttribute('id', 'before');
+    expect(screen.getByRole('heading', { name: 'Before' })).toHaveAttribute('id', 'user-content-before');
     rerender(<MarkdownPreview content="# After" />);
-    expect(screen.getByRole('heading', { name: 'After' })).toHaveAttribute('id', 'after');
+    expect(screen.getByRole('heading', { name: 'After' })).toHaveAttribute('id', 'user-content-after');
   });
 
   it('provides figure anchors and keeps fragment links in the current document', () => {
