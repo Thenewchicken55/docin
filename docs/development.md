@@ -7,7 +7,7 @@
 | Bun | 1.4.5, pinned in `.bun-version`; the only JavaScript package manager |
 | Rust | current stable via rustup, only for desktop; Windows build verified with 1.99.1 |
 | Node | 24.15+ LTS recommended; required for CLI binaries, see `package.json` engines |
-| Playwright browsers | only for E2E: `bunx playwright install chromium` |
+| Playwright browsers | Chromium for the full suite; Firefox/WebKit for focused compatibility checks |
 
 Platform build dependencies for Tauri are listed in the root [README](../README.md#development).
 Optional `mise install` selects the Node 24 track and pinned Bun from `mise.toml`;

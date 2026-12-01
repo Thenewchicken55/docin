@@ -51,7 +51,7 @@ src/lib/
   linting/referenceParser.ts [@sec:] / [@fig:] extraction and linting
   refs/                     heading/figure reference factory + render helpers
   images/imageSupport.ts    figure entry + Markdown rendering
-  workspace/composition.ts  joins selected files with blank lines
+  workspace/composition.ts  joins selected Markdown bodies and rebases document links
   project/format.ts         project.json schema, serialize/parse, path validation, merge
   project/webTransfer.ts    zip + File System Access folder transport (browser)
 
@@ -134,36 +134,43 @@ confirmation. Focus returns to the invoker, or the editor if that control was re
 ```text
 react-markdown
   + remark-gfm          tables, task lists, strikethrough
-  + rehype-highlight    loaded only for fenced-code documents; plain text while loading
   + rehype-sanitize     strips unsafe HTML, independently of native CSP
+  + rehype-highlight    trusted token transform after sanitization; deferred until fences
 ```
 
-Custom components wrap tables/code blocks, keep fragment links in the current document and
-open external links with `target="_blank" rel="noopener noreferrer"`. A post-render effect
-refreshes heading slugs and figure-caption anchors after editing. The preview, editor,
-palette and optional dialogs load on demand.
-The initial entry is approximately 267 KB minified / 86 KB gzip, rather than 1.14 MB.
+Custom components wrap tables/code blocks and render typed callouts. Mermaid loads locally
+on demand, with strict configuration and a separate SVG sanitization boundary. The canonical
+AST/GitHub heading model assigns IDs before sanitization; each preview has its own clobber
+prefix. Internal Markdown links navigate within the workspace; external links use
+`target="_blank" rel="noopener noreferrer"`. Figure-caption anchors are refreshed after rendering.
+The preview, editor, parser/index, palette and optional dialogs have deferred chunks.
+The initial entry is approximately 370 KB minified / 117 KB gzip, rather than 1.14 MB.
 The deferred editor still exceeds Vite's 500 KB warning threshold; no warning limit was raised.
 
 ### Reference linting
 
 ```text
-App.tsx: 800 ms debounce on selectedFile.content
-  → lintReferences(markdown)
-      extractReferences       every [@sec:slug] and [@fig:N] in source order
-      extractDefinedTargets   parseHeadings() slugs + "*Figure N:" captions
+App.tsx: deferred changed-file index + selected-document lint debounce
+  → lintReferences(markdown, path, workspaceIndex)
+      extractReferences       standard links, definitions and structural legacy tokens
+      extractDefinedTargets   canonical headings + document-local "*Figure N:" captions
   → LintError[] (broken_reference | duplicate_reference)
   → LintPanel; the panel is rendered only when errors.length > 0 and takes 22% of the width
 ```
 
-Slug rules live in `headingParser.ts`: lowercase, strip everything except `[a-z0-9 -]`,
-trim, collapse whitespace to `-`. The preview uses the same rule, so anchors and lint agree.
+`headingParser.ts` uses a Markdown AST and GitHub-compatible slugger, including Unicode,
+setext headings, duplicate suffixes and source positions. Code examples are ignored.
+The incremental index updates changed files, renames, deletions and workspace revisions;
+the outline, picker, preview and checker share it. Repeated valid links are not errors.
 
 ### Composition
 
-`CompositionModal` shows the files selected in `compositionPaths` (all files by default),
-joins their contents with `\n\n`, and offers copy-to-clipboard and download. It performs no
-heading renumbering or reference rewriting — composition is concatenation.
+Each explicit composer open selects all current Markdown files; choices remain deliberate
+while open. Text files are excluded and empty files labelled. One builder preserves
+selected non-empty bodies in display order, calculates combined heading slugs, and rebases
+included-document links without reserializing whole documents. Reference labels are scoped
+per source to avoid cross-binding; excluded/broken links are retained with warnings.
+Preview, clipboard and download use the same result. Figures are not globally renumbered.
 
 ### Project import / export
 
