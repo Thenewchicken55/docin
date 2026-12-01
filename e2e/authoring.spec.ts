@@ -3,6 +3,17 @@ import { expectDialogOnTop, startFresh } from './helpers';
 
 test.beforeEach(async ({ page }) => { await startFresh(page); });
 
+test('chooses a callout type and renders its label rather than its source marker', async ({ page }) => {
+  await page.getByRole('button', { name: /^Insert/ }).click();
+  await page.getByRole('menuitem', { name: 'Callout', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Warning', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Warning', exact: true }).click();
+  await expect(page.locator('.cm-content')).toContainText('> [!WARNING]');
+  await expect(page.locator('.md-callout-warning')).toContainText('WARNING');
+  await expect(page.locator('.md-callout-warning')).not.toContainText('[!WARNING]');
+  await expect(page.locator('.cm-content')).toBeFocused();
+});
+
 test('chooses a real heading and cancels without inserting a placeholder', async ({ page }) => {
   await page.getByRole('button', { name: /^References/ }).click();
   await page.getByRole('menuitem', { name: 'Heading Reference', exact: true }).click();

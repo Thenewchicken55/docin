@@ -1,3 +1,10 @@
+import type { CalloutType } from "../../lib/markdown/callouts";
+
+export function insertCallout(type: CalloutType): string {
+  return `> [!${type}]
+> This is a callout block. Use it for important information.`;
+}
+
 export type SnippetType =
   | "table"
   | "code"
@@ -20,8 +27,7 @@ export function insertSnippet(type: SnippetType): string {
 \`\`\``;
 
     case "callout":
-      return `> [!NOTE]
-> This is a callout block. Use it for important information.`;
+      return insertCallout("NOTE");
 
     case "checklist":
       return `- [ ] Task 1

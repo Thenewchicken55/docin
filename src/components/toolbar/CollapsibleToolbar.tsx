@@ -11,7 +11,8 @@ import {
   FileText,
   Plus,
 } from 'lucide-react';
-import { insertSnippet } from '../../features/markdown/snippets';
+import { insertCallout, insertSnippet } from '../../features/markdown/snippets';
+import { CALLOUT_TYPES } from '../../lib/markdown/callouts';
 import {
   ImageEntryDialog,
   ReferencePickerDialog,
@@ -23,6 +24,7 @@ type ToolbarAction = {
   insert?: () => string;
   reference?: 'heading' | 'figure';
   image?: boolean;
+  callout?: boolean;
 };
 
 type ToolbarSection = {
@@ -62,7 +64,7 @@ export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolb
         {
           label: 'Callout',
           icon: <AlertTriangle size={16} />,
-          insert: () => insertSnippet('callout'),
+          callout: true,
         },
         {
           label: 'Checklist',
@@ -142,7 +144,26 @@ export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolb
                 }
               }}
             >
-              {section.actions.map(action => (
+              {section.actions.map(action => action.callout ? (
+                <DropdownMenu.Sub key={action.label}>
+                  <DropdownMenu.SubTrigger className="action-button">
+                    <span className="action-icon">{action.icon}</span>
+                    {action.label}<span aria-hidden="true"> ▸</span>
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.SubContent className="section-actions" sideOffset={4} collisionPadding={8}>
+                      {CALLOUT_TYPES.map(type => (
+                        <DropdownMenu.Item
+                          key={type} className="action-button"
+                          onSelect={() => { pendingAction.current = () => onInsert(insertCallout(type)); }}
+                        >
+                          {type.charAt(0) + type.slice(1).toLowerCase()}
+                        </DropdownMenu.Item>
+                      ))}
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Sub>
+              ) : (
                 <DropdownMenu.Item
                   key={action.label} className="action-button"
                   onSelect={() => {

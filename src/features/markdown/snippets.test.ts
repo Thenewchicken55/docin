@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { insertSnippet } from "./snippets";
+import { insertCallout, insertSnippet } from "./snippets";
+import { CALLOUT_TYPES } from "../../lib/markdown/callouts";
 
 describe("insertSnippet", () => {
+  it.each(CALLOUT_TYPES)("inserts a structurally valid %s callout", (type) => {
+    expect(insertCallout(type)).toBe(`> [!${type}]
+> This is a callout block. Use it for important information.`);
+  });
   it("inserts table snippet", () => {
     const result = insertSnippet("table");
     expect(result).toContain("| Column 1 |");
