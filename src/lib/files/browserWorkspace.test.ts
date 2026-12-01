@@ -23,7 +23,7 @@ function folder(initial: Record<string, string> = {}) {
   const abort = vi.fn(async () => {});
   const control = { fail: '', permission: 'granted' as PermissionState };
   const permission = vi.fn(async () => control.permission);
-  const request = vi.fn(async () => { control.permission = 'granted'; return control.permission; });
+  const request = vi.fn(async (): Promise<PermissionState> => { control.permission = 'granted'; return control.permission; });
   const missing = () => new DOMException('Missing', 'NotFoundError');
   const fileAt = (path: string): FileHandleLike => ({
     kind: 'file', name: path.split('/').pop()!,
@@ -167,6 +167,36 @@ describe('browser project folder saves', () => {
     await expect(saveBrowserWorkspace(entries, [], 1, { confirmOverwrite: true })).rejects.toThrow(/confirmation expired/);
   });
 
+  it('retries a failed metadata write without rewriting documents or choosing another folder', async () => {
+    const disk = folder();
+    const entries = snapshot({ 'docs/a.md': '', 'docs/nested/raw.txt': 'Literal text' });
+    disk.control.fail = 'project.json';
+    await expect(saveBrowserWorkspace(entries, [], 1)).rejects.toThrow('Could not write project.json');
+    expect(disk.writes).toEqual(['docs/a.md', 'docs/nested/raw.txt']);
+    expect(disk.files.get('docs/a.md')).toBe('');
+    expect(disk.abort).toHaveBeenCalledOnce();
+
+    disk.control.fail = '';
+    expect((await saveBrowserWorkspace(entries, [], 1)).status).toBe('written');
+    expect(disk.picker).toHaveBeenCalledOnce();
+    expect(disk.writes).toEqual(['docs/a.md', 'docs/nested/raw.txt', 'project.json']);
+    expect(disk.files.get('project.json')).toBe(entries[0].text);
+  });
+
+  it('refuses all writes if metadata changes while overwrite confirmation is open', async () => {
+    const original = snapshot({ 'docs/a.md': '# Original' });
+    const disk = folder(Object.fromEntries(original.map(entry => [entry.path, entry.text])));
+    const changed = snapshot({ 'docs/a.md': '# Changed', 'docs/new.md': '# New' });
+    expect((await saveBrowserWorkspace(changed, [], 1)).status).toBe('confirm');
+    const externalMetadata = `${disk.files.get('project.json')}\n`;
+    disk.files.set('project.json', externalMetadata);
+    await expect(saveBrowserWorkspace(changed, [], 1, { confirmOverwrite: true })).rejects.toThrow('project.json changed outside Docin');
+    expect(disk.writes).toEqual([]);
+    expect(disk.files.get('docs/a.md')).toBe('# Original');
+    expect(disk.files.has('docs/new.md')).toBe(false);
+    expect(disk.files.get('project.json')).toBe(externalMetadata);
+  });
+
   it('does not request renewed permission from autosave but allows an explicit Save to renew it', async () => {
     const disk = folder();
     const entries = snapshot({ 'docs/a.md': '# A' });
@@ -176,6 +206,20 @@ describe('browser project folder saves', () => {
     expect(disk.request).not.toHaveBeenCalled();
     await saveBrowserWorkspace(entries, [], 1);
     expect(disk.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not write or reopen the picker when a manual permission renewal is denied', async () => {
+    const disk = folder();
+    const entries = snapshot({ 'docs/a.md': '# Original' });
+    await saveBrowserWorkspace(entries, [], 1);
+    const writes = [...disk.writes];
+    disk.control.permission = 'denied';
+    disk.request.mockResolvedValue('denied');
+    await expect(saveBrowserWorkspace(snapshot({ 'docs/a.md': '# Keep unsaved' }), [], 1)).rejects.toThrow('permission is unavailable');
+    expect(disk.request).toHaveBeenCalledOnce();
+    expect(disk.picker).toHaveBeenCalledOnce();
+    expect(disk.writes).toEqual(writes);
+    expect(disk.files.get('docs/a.md')).toBe('# Original');
   });
 
   it('keeps cancellation distinct from denied permission and unsupported folder APIs', async () => {

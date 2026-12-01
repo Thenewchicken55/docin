@@ -20,9 +20,9 @@ Type checking uses `tsc -b`, including separate DOM and service-worker projects 
 globals cannot pollute application/test types. Native NSIS/MSI bundles have been built on
 Windows; macOS/Linux installer trust and upgrade behavior still need platform validation.
 
-Authoring-batch validation: 353 unit/component tests in 37 files, 72 Chromium browser tests,
+Authoring-batch validation: 361 unit/component tests in 39 files, 73 Chromium browser tests,
 eight focused Firefox tests, eight focused WebKit tests and 10 Rust tests pass.
-Unit coverage is 77.14% lines / 73.67% branches overall, including 98.55% editor lines,
+Unit coverage is 77.22% lines / 73.98% branches overall, including 98.55% editor lines,
 98.9% store lines and 98.78% persistence lines. Browser coverage is additional to those
 unit totals; synthetic native migration results are reported separately.
 
@@ -68,6 +68,7 @@ Store:
 | File | Covers |
 | --- | --- |
 | `src/store/workspaceStore.test.ts` | file CRUD, composition, per-file dirty state, in-flight snapshot acknowledgement |
+| `src/lib/files/browserWorkspace.test.ts` | whole-project writes, denied permission renewal, external changes during confirmation, metadata failure/retry and tracked-only deletion |
 | `src/lib/files/desktopWorkspace.test.ts` | picker cancellation, native write failures, stale revisions, empty folders, unlisted documents |
 
 Components:
@@ -83,6 +84,8 @@ Components:
 | `src/components/modal/CompositionModal.test.tsx` | composition output |
 | `src/components/modal/ProjectModal.test.tsx` | real zip export/import round-trip, replace vs merge, error alerts |
 | `src/components/editor/MarkdownEditor.test.tsx` | independent histories/selections, rename routing, delete/recreate, replacement invalidation, settings |
+| `src/hooks/useWorkspaceIndex.test.ts` | edit debouncing, stale async results, replacement/unmount cancellation and explicit indexing failure/recovery |
+| `src/lib/markdown/rendererLoadFailure.test.tsx` | readable fenced code and explicit feedback after a highlighting chunk failure, without retries on edits |
 
 ### E2E (real browser)
 
@@ -124,7 +127,7 @@ keep K28 open until a separately approved installed-user migration is validated.
 | `e2e/markdown-preview.spec.ts` | highlighted code, typed callout labels, Mermaid flow/sequence diagrams under production CSP |
 | `e2e/navigation.spec.ts` | grouped workspace outline, actual duplicate-heading destinations and cross-file picker/preview links |
 | `e2e/composition.spec.ts` | all-file defaults, actual clipboard and download content, retained choices and tablet dialog geometry |
-| `e2e/save.spec.ts` | whole-project folder Save, attached Ctrl+S writes, canceled pickers and non-acknowledging ZIP fallback |
+| `e2e/save.spec.ts` | whole-project folder Save, attached Ctrl+S writes, cancel/confirm overwrite protection, canceled pickers and non-acknowledging ZIP fallback |
 | `e2e/native-workspace.spec.ts` | native IPC fixture under production CSP, folder confirmation and failed saves; not a native picker integration test |
 
 `e2e/helpers.ts` holds `expectDialogOnTop` — every dialog assertion checks that the box is
