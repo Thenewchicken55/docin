@@ -12,6 +12,7 @@ import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { useEditorCommands } from '../../lib/editor/commands';
 import { attachEditorCommands, detachEditorCommands, refreshEditorHistory } from '../../lib/editor/activeEditor';
 import { searchFeedback } from '../../lib/editor/searchFeedback';
+import { codeMirrorShortcut, shortcutLabel } from '../../lib/shortcuts';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
 
@@ -32,7 +33,7 @@ function createExtensions() {
     search({ top: true }),
     searchFeedback,
     keymap.of([
-      { key: 'Mod-h', mac: 'Mod-Alt-f', run: () => useEditorCommands.getState().commands?.replace() ?? false },
+      { key: codeMirrorShortcut('replace'), run: () => useEditorCommands.getState().commands?.replace() ?? false },
       ...searchKeymap,
       ...defaultKeymap,
       ...historyKeymap,
@@ -180,21 +181,21 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
           <button
             className={clsx('mode-btn', editorMode === 'edit' && 'active')}
             onClick={() => setEditorMode('edit')}
-            title="Edit Mode (⌘1)"
+            title={`Edit Mode (${shortcutLabel('edit')})`}
           >
             Edit
           </button>
           <button
             className={clsx('mode-btn', editorMode === 'split' && 'active')}
             onClick={() => setEditorMode('split')}
-            title="Split Mode (⌘3)"
+            title={`Split Mode (${shortcutLabel('split')})`}
           >
             Split
           </button>
           <button
             className={clsx('mode-btn', editorMode === 'preview' && 'active')}
             onClick={() => setEditorMode('preview')}
-            title="Preview Mode (⌘2)"
+            title={`Preview Mode (${shortcutLabel('preview')})`}
           >
             Preview
           </button>

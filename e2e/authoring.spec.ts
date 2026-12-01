@@ -5,12 +5,13 @@ test.beforeEach(async ({ page }) => { await startFresh(page); });
 
 test('chooses a real heading and cancels without inserting a placeholder', async ({ page }) => {
   await page.getByRole('button', { name: /^References/ }).click();
-  await page.getByRole('button', { name: 'Heading Reference', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Heading Reference', exact: true }).click();
   await expectDialogOnTop(page);
   const choice = page.getByRole('dialog').getByRole('button').first();
   const heading = await choice.textContent();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.getByRole('button', { name: 'Heading Reference', exact: true }).click();
+  await page.getByRole('button', { name: /^References/ }).click();
+  await page.getByRole('menuitem', { name: 'Heading Reference', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: heading?.trim(), exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.cm-content')).toContainText('](#welcome-to-docin)');
@@ -18,7 +19,7 @@ test('chooses a real heading and cancels without inserting a placeholder', async
 
 test('validates figure fields, derives its number, and offers the resulting figure reference', async ({ page }) => {
   await page.getByRole('button', { name: /^Images/ }).click();
-  await page.getByRole('button', { name: 'Insert Figure', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Insert Figure', exact: true }).click();
   await expectDialogOnTop(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Insert figure', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Enter an image URL');
@@ -27,9 +28,8 @@ test('validates figure fields, derives its number, and offers the resulting figu
   await page.getByLabel('Caption', { exact: true }).fill('Application icon');
   await page.getByRole('dialog').getByRole('button', { name: 'Insert figure', exact: true }).click();
   await expect(page.locator('.cm-content')).toContainText('*Figure 1: Application icon*');
-  await page.getByRole('button', { name: /^Images/ }).click();
   await page.getByRole('button', { name: /^References/ }).click();
-  await page.getByRole('button', { name: 'Figure Reference', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Figure Reference', exact: true }).click();
   await expectDialogOnTop(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Figure 1: Application icon', exact: true }).click();
   await expect(page.locator('.cm-content')).toContainText('](#figure-1)');
@@ -41,7 +41,7 @@ test('validates figure fields, derives its number, and offers the resulting figu
 test('cancels the figure input dialog without changing the document', async ({ page }) => {
   const before = await page.locator('.cm-content').textContent();
   await page.getByRole('button', { name: /^Images/ }).click();
-  await page.getByRole('button', { name: 'Insert Figure', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Insert Figure', exact: true }).click();
   await expectDialogOnTop(page);
   await page.getByLabel('Caption', { exact: true }).fill('Discard this');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();

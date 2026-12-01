@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   Table,
   Code,
@@ -37,6 +38,11 @@ type CollapsibleToolbarProps = {
 
 export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolbarProps) {
   const [openSection, setOpenSection] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'heading' | 'figure' | 'image' | null>(null);
+  const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
+  const dialogTrigger = useRef<HTMLElement | null>(null);
+  const inserted = useRef(false);
+  const pendingAction = useRef<(() => void) | null>(null);
 
   const sections: ToolbarSection[] = [
     {
@@ -104,71 +110,70 @@ export function CollapsibleToolbar({ onInsert, markdown = '' }: CollapsibleToolb
     },
   ];
 
-  const toggleSection = (sectionId: string) => {
-    setOpenSection(openSection === sectionId ? null : sectionId);
+  const restoreDialogFocus = (event: Event) => {
+    event.preventDefault();
+    if (inserted.current) document.querySelector<HTMLElement>('.cm-content')?.focus();
+    else dialogTrigger.current?.focus();
+    inserted.current = false;
   };
-
-  const handleActionClick = (insert: () => string) => {
-    onInsert(insert());
-    setOpenSection(null);
-  };
+  const insertFromDialog = (value: string) => { inserted.current = true; onInsert(value); };
 
   return (
     <div className="collapsible-toolbar">
       {sections.map(section => (
-        <div key={section.id} className="toolbar-section">
-          <button
+        <DropdownMenu.Root key={section.id} open={openSection === section.id} onOpenChange={open => setOpenSection(open ? section.id : null)}>
+          <DropdownMenu.Trigger
+            ref={element => { triggers.current[section.id] = element; }}
             className="section-header"
-            onClick={() => toggleSection(section.id)}
-            aria-expanded={openSection === section.id}
           >
             <span>{section.title}</span>
             <span className="chevron">{openSection === section.id ? '▼' : '▶'}</span>
-          </button>
-          {openSection === section.id && (
-            <div className="section-actions">
-              {section.actions.map((action, index) => (
-                action.reference ? (
-                  <ReferencePickerDialog
-                    key={index}
-                    kind={action.reference}
-                    markdown={markdown}
-                    onInsert={onInsert}
-                    trigger={(
-                      <button type="button" className="action-button">
-                        <span className="action-icon">{action.icon}</span>
-                        {action.label}
-                      </button>
-                    )}
-                  />
-                ) : action.image ? (
-                  <ImageEntryDialog
-                    key={index}
-                    markdown={markdown}
-                    onInsert={onInsert}
-                    trigger={(
-                      <button type="button" className="action-button">
-                        <span className="action-icon">{action.icon}</span>
-                        {action.label}
-                      </button>
-                    )}
-                  />
-                ) : (
-                  <button
-                    key={index}
-                    type="button"
-                    className="action-button"
-                    onClick={() => action.insert && handleActionClick(action.insert)}
-                  >
-                    <span className="action-icon">{action.icon}</span>
-                    {action.label}
-                  </button>
-                )
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              className="section-actions" align="start" sideOffset={4} collisionPadding={8}
+              onCloseAutoFocus={event => {
+                const action = pendingAction.current;
+                pendingAction.current = null;
+                if (action) {
+                  event.preventDefault();
+                  triggers.current[section.id]?.focus();
+                  action();
+                }
+              }}
+            >
+              {section.actions.map(action => (
+                <DropdownMenu.Item
+                  key={action.label} className="action-button"
+                  onSelect={() => {
+                    pendingAction.current = () => {
+                      if (action.reference || action.image) {
+                        dialogTrigger.current = triggers.current[section.id];
+                        setDialog(action.reference ?? 'image');
+                      } else if (action.insert) onInsert(action.insert());
+                    };
+                  }}
+                >
+                  <span className="action-icon">{action.icon}</span>
+                  {action.label}
+                </DropdownMenu.Item>
               ))}
-            </div>
-          )}
-        </div>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       ))}
+      {(['heading', 'figure'] as const).map(kind => (
+        <ReferencePickerDialog
+          key={kind} kind={kind} markdown={markdown} onInsert={insertFromDialog}
+          open={dialog === kind} onOpenChange={open => setDialog(open ? kind : null)}
+          onCloseAutoFocus={restoreDialogFocus}
+        />
+      ))}
+      <ImageEntryDialog
+        markdown={markdown} onInsert={insertFromDialog}
+        open={dialog === 'image'} onOpenChange={open => setDialog(open ? 'image' : null)}
+        onCloseAutoFocus={restoreDialogFocus}
+      />
     </div>
   );
 }

@@ -90,7 +90,7 @@ describe('MarkdownEditor', () => {
     const user = userEvent.setup();
     render(<StoreEditor />);
     await user.click(screen.getByRole('button', { name: /^Insert/ }));
-    await user.click(screen.getByRole('button', { name: 'Table' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Table' }));
     expect(useWorkspaceStore.getState().files[0].content).toContain(`\n\n${mockFile.content}`);
   });
 

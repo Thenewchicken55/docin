@@ -20,7 +20,10 @@ import {
 type ReferencePickerDialogProps = {
   kind: 'heading' | 'figure';
   markdown: string;
-  trigger: ReactElement;
+  trigger?: ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onInsert: (value: string) => void;
 };
 
@@ -28,8 +31,10 @@ function escapeReferenceLabel(label: string): string {
   return label.replace(/([\\[\]*_`~])/g, '\\$1').replace(/[\r\n]+/g, ' ');
 }
 
-export function ReferencePickerDialog({ kind, markdown, trigger, onInsert }: ReferencePickerDialogProps) {
-  const [open, setOpen] = useState(false);
+export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open: controlledOpen, onOpenChange, onCloseAutoFocus }: ReferencePickerDialogProps) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = (value: boolean) => { setLocalOpen(value); onOpenChange?.(value); };
   const id = useId();
   const headings = parseHeadings(stripFencedCodeBlocks(markdown));
   const figures = extractFigureCaptions(markdown);
@@ -56,10 +61,10 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert }: Ref
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+      {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-backdrop" />
-        <Dialog.Content className="dialog-content" aria-describedby={`${id}-description`}>
+        <Dialog.Content className="dialog-content" aria-describedby={`${id}-description`} onCloseAutoFocus={onCloseAutoFocus}>
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description id={`${id}-description`}>
             Select an item from this document to insert its reference.
@@ -94,12 +99,16 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert }: Ref
 
 type ImageEntryDialogProps = {
   markdown: string;
-  trigger: ReactElement;
+  trigger?: ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onInsert: (value: string) => void;
 };
 
-export function ImageEntryDialog({ markdown, trigger, onInsert }: ImageEntryDialogProps) {
-  const [open, setOpen] = useState(false);
+export function ImageEntryDialog({ markdown, trigger, onInsert, open: controlledOpen, onOpenChange, onCloseAutoFocus }: ImageEntryDialogProps) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
   const [src, setSrc] = useState('');
   const [alt, setAlt] = useState('');
   const [caption, setCaption] = useState('');
@@ -111,7 +120,8 @@ export function ImageEntryDialog({ markdown, trigger, onInsert }: ImageEntryDial
   const id = useId();
 
   const handleOpenChange = (isOpen: boolean) => {
-    setOpen(isOpen);
+    setLocalOpen(isOpen);
+    onOpenChange?.(isOpen);
     if (!isOpen) {
       setSrc('');
       setAlt('');
@@ -148,10 +158,10 @@ export function ImageEntryDialog({ markdown, trigger, onInsert }: ImageEntryDial
 
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+      {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-backdrop" />
-        <Dialog.Content className="dialog-content">
+        <Dialog.Content className="dialog-content" onCloseAutoFocus={onCloseAutoFocus}>
           <Dialog.Title>Insert figure</Dialog.Title>
           <Dialog.Description>
             Add an image source, descriptive alternative text, and a figure caption.

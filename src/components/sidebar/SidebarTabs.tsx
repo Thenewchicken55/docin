@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { DocumentFile } from '../../types/workspace';
 import type { WorkspaceState } from '../../store/workspaceStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { FileNameForm } from '../FileNameForm';
 import { OutlinePanel } from './OutlinePanel';
 
@@ -39,12 +40,13 @@ export function SidebarTabs({
   onInsertReference,
 }: SidebarTabsProps) {
   const [activeTab, setActiveTab] = useState<'files' | 'outline'>('files');
+  const projectName = useWorkspaceStore(state => state.projectName);
 
   return (
     <aside className="sidebar ide-sidebar">
       <div className="sidebar-header">
-        <h1 className="sidebar-title">Docin</h1>
-        <span className="sidebar-subtitle">Documentation Workspace</span>
+        <h1 className="sidebar-title">{projectName}</h1>
+        <span className="sidebar-subtitle">Project workspace</span>
       </div>
       <div className="sidebar-tabs">
         <button

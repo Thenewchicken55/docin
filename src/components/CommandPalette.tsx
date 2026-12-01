@@ -1,6 +1,9 @@
 import { useState, useCallback, useRef, useId } from 'react';
 import { Command } from 'cmdk';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { useEditorCommands } from '../lib/editor/commands';
+import { shortcutLabel } from '../lib/shortcuts';
+import type { HelpSection } from './HelpDialog';
 
 type CommandPaletteProps = {
   open: boolean;
@@ -9,6 +12,10 @@ type CommandPaletteProps = {
   onImportProject?: () => void;
   onExportProject?: () => void;
   onDeleteFile?: (path: string) => void;
+  onNewFile?: () => void;
+  onSave?: () => void;
+  onOpenCompose?: () => void;
+  onOpenHelp?: (section: HelpSection) => void;
 };
 
 type SubView = null | { type: 'new-file' };
@@ -20,6 +27,10 @@ export function CommandPalette({
   onImportProject,
   onExportProject,
   onDeleteFile,
+  onNewFile,
+  onSave,
+  onOpenCompose,
+  onOpenHelp,
 }: CommandPaletteProps) {
   const [subView, setSubView] = useState<SubView>(null);
   const [newFileName, setNewFileName] = useState('');
@@ -37,6 +48,7 @@ export function CommandPalette({
   const toggleAutoSave = useWorkspaceStore((s) => s.toggleAutoSave);
   const setFontSize = useWorkspaceStore((s) => s.setFontSize);
   const fontSize = useWorkspaceStore((s) => s.fontSize);
+  const { commands, canUndo, canRedo } = useEditorCommands();
 
   const closePalette = useCallback(() => {
     setSubView(null);
@@ -114,10 +126,11 @@ export function CommandPalette({
           ))}
           <Command.Item
             value="new-file"
-            onSelect={() => setSubView({ type: 'new-file' })}
+            onSelect={() => onNewFile ? runCommand(onNewFile) : setSubView({ type: 'new-file' })}
           >
             <span className="cmd-icon">+</span>
             New File...
+            <span className="cmd-path">{shortcutLabel('newFile')}</span>
           </Command.Item>
         </Command.Group>
 
@@ -156,6 +169,17 @@ export function CommandPalette({
         </Command.Group>
 
         <Command.Group heading="Editor">
+          {([
+            ['undo', 'Undo', canUndo], ['redo', 'Redo', canRedo],
+            ['find', 'Find', Boolean(commands)], ['replace', 'Replace', Boolean(commands)],
+          ] as const).map(([command, label, enabled]) => (
+            <Command.Item
+              key={command} value={command} disabled={!enabled}
+              onSelect={() => runCommand(() => { requestAnimationFrame(() => { commands?.[command](); }); })}
+            >
+              {label}<span className="cmd-path">{shortcutLabel(command)}</span>
+            </Command.Item>
+          ))}
           <Command.Item
             value="increase-font"
             onSelect={() => runCommand(() => setFontSize(Math.min(fontSize + 2, 32)))}
@@ -194,6 +218,12 @@ export function CommandPalette({
         </Command.Group>
 
         <Command.Group heading="Project">
+          <Command.Item value="save-project" disabled={!onSave} onSelect={() => runCommand(() => onSave?.())}>
+            Save Project<span className="cmd-path">{shortcutLabel('save')}</span>
+          </Command.Item>
+          <Command.Item value="compose-document" disabled={!onOpenCompose} onSelect={() => runCommand(() => onOpenCompose?.())}>
+            Compose Document
+          </Command.Item>
           <Command.Item
             value="import-project"
             onSelect={() => runCommand(() => onImportProject?.())}
@@ -207,6 +237,15 @@ export function CommandPalette({
           >
             <span className="cmd-icon">📤</span>
             Export Project...
+          </Command.Item>
+        </Command.Group>
+
+        <Command.Group heading="Help">
+          <Command.Item value="keyboard-shortcuts" disabled={!onOpenHelp} onSelect={() => runCommand(() => onOpenHelp?.('shortcuts'))}>
+            Keyboard Shortcuts<span className="cmd-path">{shortcutLabel('help')}</span>
+          </Command.Item>
+          <Command.Item value="about-docin" disabled={!onOpenHelp} onSelect={() => runCommand(() => onOpenHelp?.('about'))}>
+            About Docin
           </Command.Item>
         </Command.Group>
 

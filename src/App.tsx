@@ -7,6 +7,7 @@ import { StatusBar } from './components/StatusBar';
 import { PersistenceNotice } from './components/PersistenceNotice';
 import { UpdateNotice } from './components/UpdateNotice';
 import { FileNameForm } from './components/FileNameForm';
+import { HelpDialog, type HelpSection } from './components/HelpDialog';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Monitor, X } from 'lucide-react';
 import { flushWorkspacePersistence, useWorkspaceStore } from './store/workspaceStore';
@@ -43,6 +44,7 @@ function Workspace() {
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [helpSection, setHelpSection] = useState<HelpSection | null>(null);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
   const ioSession = useWorkspaceIO(s => s.session);
   const ioBusy = useWorkspaceIO(s => s.busy);
@@ -167,6 +169,7 @@ function Workspace() {
     onSave: handleSave,
     onOpenCommandPalette: () => setIsPaletteOpen(v => !v),
     onToggleSidebar: () => setSidebarVisible((v) => !v),
+    onOpenHelp: () => setHelpSection('shortcuts'),
   });
 
   const lintCount = lintErrors.length;
@@ -184,6 +187,7 @@ function Workspace() {
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
           onDeleteFile={requestDeleteFile}
+          onOpenHelp={setHelpSection}
         />
         <PersistenceNotice />
         <UpdateNotice />
@@ -237,7 +241,12 @@ function Workspace() {
           onImportProject={() => setProjectMode('import')}
           onExportProject={() => setProjectMode('export')}
           onDeleteFile={requestDeleteFile}
+          onNewFile={handleNewFile}
+          onSave={handleSave}
+          onOpenCompose={() => setIsComposeOpen(true)}
+          onOpenHelp={setHelpSection}
         /></Suspense>}
+        <HelpDialog section={helpSection} onClose={() => setHelpSection(null)} />
         {isComposeOpen && <Suspense fallback={<p role="status">Loading composer...</p>}><CompositionModal
           isOpen={isComposeOpen}
           onClose={() => setIsComposeOpen(false)}

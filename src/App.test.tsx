@@ -19,6 +19,11 @@ vi.mock('@tauri-apps/api/window', () => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  const getBounds = HTMLElement.prototype.getBoundingClientRect;
+  // Zero-sized jsdom separators otherwise intercept every pointerdown at (0, 0).
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute('data-separator') ? new DOMRect(220, 36, 4, 700) : getBounds.call(this);
+  });
   useWorkspaceStore.getState().reset();
   workspaceIO.useWorkspaceIO.setState({ session: null, busy: false, error: null });
 });
