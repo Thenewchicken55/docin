@@ -132,7 +132,7 @@ test.describe('dialogs', () => {
     await chooseMenuItem(page, /Export Project/);
 
     await expect(page.getByRole('dialog')).toContainText('Export Project');
-    await expect(page.getByRole('dialog')).toContainText('2 Markdown files');
+    await expect(page.getByRole('dialog')).toContainText('2 documents (Markdown or plain text)');
     await expect(page.getByLabel('Project name')).toHaveValue('Untitled project');
     await expectDialogOnTop(page);
   });

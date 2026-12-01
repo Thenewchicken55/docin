@@ -26,11 +26,14 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('renders when opened via keyboard shortcut', async () => {
+  it('toggles with its keyboard shortcut even when its search input has focus', async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.keyboard('{Meta>}{Shift>}p{/Shift}{/Meta}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveFocus();
+    await user.keyboard('{Meta>}{Shift>}p{/Shift}{/Meta}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('shows file list when open', async () => {

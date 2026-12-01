@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { isDesktop, saveWorkspace } from '../lib/files/desktopWorkspace';
+import { isDesktop, useWorkspaceIO } from '../lib/files/desktopWorkspace';
+import { flushWorkspacePersistence } from '../store/workspaceStore';
 
 export function UpdateNotice() {
   const [available, setAvailable] = useState(false);
@@ -44,7 +45,13 @@ export function UpdateNotice() {
     busyRef.current = true;
     setBusy(true);
     setError('');
-    if (!await saveWorkspace()) {
+    if (useWorkspaceIO.getState().busy) {
+      setError('Wait for the current project operation to finish before updating.');
+      busyRef.current = false;
+      setBusy(false);
+      return;
+    }
+    if (!flushWorkspacePersistence()) {
       setError('Changes could not be saved to browser storage. Export a project ZIP before updating.');
       busyRef.current = false;
       setBusy(false);
@@ -99,8 +106,8 @@ export function UpdateNotice() {
   if (!available && !error) return null;
   return (
     <>
-      <div className="persistence-notice" role={error ? 'alert' : 'status'}>
-        <span>{error || 'A Docin update is ready. Your current session will not reload automatically.'}</span>
+      <div className="persistence-notice" role={error && !confirm ? 'alert' : 'status'}>
+        <span>{(!confirm && error) || 'A Docin update is ready. Your current session will not reload automatically.'}</span>
         {available && <button onClick={() => setConfirm(true)}>Review update</button>}
       </div>
       <Dialog.Root open={confirm} onOpenChange={open => { if (!busy) setConfirm(open); }}>
@@ -109,12 +116,14 @@ export function UpdateNotice() {
           <Dialog.Content className="dialog-content">
             <Dialog.Title>Update Docin?</Dialog.Title>
             <Dialog.Description className="dialog-description">
-              Close other Docin tabs first. Documents will be saved in this browser before reloading. Undo history will reset.
+              Close other Docin tabs first. Documents will be kept in browser recovery before reloading.
+              This does not write a project folder or download a ZIP. Undo history will reset.
             </Dialog.Description>
+            {error && <p role="alert">{error}</p>}
             <div className="dialog-actions">
               <Dialog.Close asChild><button className="secondary-button" autoFocus disabled={busy}>Later</button></Dialog.Close>
               <button className="primary-button" onClick={() => { void update(); }} disabled={busy}>
-                {busy ? 'Updating...' : 'Save and reload'}
+                {busy ? 'Updating...' : 'Keep recovery and reload'}
               </button>
             </div>
           </Dialog.Content>

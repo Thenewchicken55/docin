@@ -44,6 +44,11 @@ test.afterAll(async () => {
 });
 
 async function openOfflineApp(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: () => { throw new Error('Offline updates must not open a file picker.'); },
+    });
+  });
   await page.goto(origin);
   await expect(page.locator('.cm-content')).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -69,6 +74,11 @@ test('reloads the cached application offline without losing document edits', asy
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.cm-content')).toContainText('Offline recovery check');
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText('\n\n```mermaid\nflowchart LR\n  A[Offline] --> B[Ready]\n```\n\n```javascript\nconst cached = true;\n```');
+  await expect(page.locator('.preview-content .md-mermaid-svg svg')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('.preview-content .hljs-keyword')).toHaveText('const');
 });
 
 test('defers updates, refuses to interrupt another tab, then explicitly saves and reloads', async ({ page, context }) => {
@@ -84,13 +94,13 @@ test('defers updates, refuses to interrupt another tab, then explicitly saves an
   await other.goto(origin);
   await expect(other.locator('.cm-content')).toBeVisible();
   await page.getByRole('button', { name: 'Review update' }).click();
-  await page.getByRole('button', { name: 'Save and reload' }).click();
+  await page.getByRole('button', { name: 'Keep recovery and reload' }).click();
   await expect(page.getByText('Close other Docin tabs before updating. Their unsaved edits must not be interrupted.')).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-test-session', 'original');
   await other.close();
   await Promise.all([
     page.waitForEvent('load'),
-    page.getByRole('button', { name: 'Save and reload' }).click(),
+    page.getByRole('button', { name: 'Keep recovery and reload' }).click(),
   ]);
   await expect(page.locator('.cm-content')).toContainText('Keep through update');
   await expect(page.locator('body')).not.toHaveAttribute('data-test-session', 'original');
@@ -98,12 +108,15 @@ test('defers updates, refuses to interrupt another tab, then explicitly saves an
 
 test('keeps the active version when browser persistence fails before an update', async ({ page }) => {
   await openOfflineApp(page);
-  await stageUpdate(page);
   await page.evaluate(() => {
     document.body.dataset.testSession = 'unsaved-session';
     Storage.prototype.setItem = () => { throw new DOMException('Test quota exhaustion', 'QuotaExceededError'); };
   });
-  await page.getByRole('button', { name: 'Save and reload' }).click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText('\nUnsaved during quota exhaustion');
+  await stageUpdate(page);
+  await page.getByRole('button', { name: 'Keep recovery and reload' }).click();
   await expect(page.getByText('Changes could not be saved to browser storage. Export a project ZIP before updating.')).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-test-session', 'unsaved-session');
   expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');

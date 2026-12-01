@@ -36,11 +36,11 @@ test.describe('command palette', () => {
     await expect(page.getByRole('dialog')).toContainText('Export Project');
   });
 
-  test('creates a file through the New File sub-view', async ({ page }) => {
+  test('creates a file through the shared New File form', async ({ page }) => {
     await page.keyboard.press('Control+Shift+P');
     await page.locator('[cmdk-input]').fill('new-file');
     await page.keyboard.press('Enter');
-    await page.locator('[cmdk-input]').fill('from-palette.md');
+    await page.getByRole('textbox', { name: /File name/ }).fill('from-palette.md');
     await page.keyboard.press('Enter');
 
     await expect(page.locator('.tree-name')).toHaveText([
@@ -55,7 +55,7 @@ test.describe('command palette', () => {
     await page.keyboard.press('Control+Shift+P');
     await page.locator('[cmdk-input]').fill('new-file');
     await page.keyboard.press('Enter');
-    const input = page.locator('[cmdk-input]');
+    const input = page.getByRole('textbox', { name: /File name/ });
     await input.fill('./intro.md');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('alert')).toContainText('already exists');

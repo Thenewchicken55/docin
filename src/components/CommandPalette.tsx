@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useId } from 'react';
 import { Command } from 'cmdk';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { useEditorCommands } from '../lib/editor/commands';
-import { shortcutLabel } from '../lib/shortcuts';
+import { matchesShortcut, shortcutLabel } from '../lib/shortcuts';
 import type { HelpSection } from './HelpDialog';
 import { isMarkdownPath } from '../lib/project/format';
 
@@ -110,7 +110,15 @@ export function CommandPalette({
       onOpenChange={(next) => { if (next) onOpenChange(true); else closePalette(); }}
       label="Command Palette"
     >
-      <Command.Input placeholder="Type a command or search files..." />
+      <Command.Input
+        placeholder="Type a command or search files..."
+        onKeyDown={event => {
+          if (!event.nativeEvent.isComposing && matchesShortcut(event.nativeEvent, 'palette')) {
+            event.preventDefault();
+            closePalette();
+          }
+        }}
+      />
       <Command.List>
         <Command.Empty>No results found.</Command.Empty>
 

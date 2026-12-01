@@ -11,7 +11,7 @@ test.describe('app shell', () => {
     await expect(page.locator('.menu-bar')).toBeVisible();
     await expect(page.locator('.menu-bar-logo')).toHaveText('Docin');
     await expect(page.locator('.status-bar')).toBeVisible();
-    await expect(page.locator('.sidebar-title')).toHaveText('Docin');
+    await expect(page.locator('.sidebar-title')).toHaveText('Untitled project');
   });
 
   test('lists the starter documents in the tree', async ({ page }) => {
@@ -119,9 +119,11 @@ test.describe('app shell', () => {
     await expect(page.locator('.sidebar')).toHaveCount(0);
   });
 
-  test('unimplemented menu items stay visible and disabled', async ({ page }) => {
+  test('history starts unavailable while Find opens a working focused search panel', async ({ page }) => {
+    await expect(page.locator('.cm-content')).toBeVisible();
     await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('menuitem', { name: /Undo/ })).toBeDisabled();
-    await expect(page.getByRole('menuitem', { name: /Find/ })).toBeDisabled();
+    await page.getByRole('menuitem', { name: /Find/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Find', exact: true })).toBeFocused();
   });
 });
