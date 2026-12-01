@@ -78,8 +78,25 @@ jobs:
             $env:PRODUCT_REPORT_DIRECTORY = "$root\report"
             $env:PRODUCT_EXPECT_AUTHORING = if ($source -eq 'current') { 'true' } else { 'false' }
             Get-FileHash $msi.FullName -Algorithm SHA256 | ConvertTo-Json | Set-Content "$root\report\package.sha256.json"
-            node e2e-native\windows-product-smoke.mjs
-            if ($LASTEXITCODE) { throw "$source Windows product checks failed." }
+            if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Elevated automation policy is restricted to disposable hosted runners.' }
+            $policies = @{
+              AdditionalBrowserArguments = '--remote-debugging-port=9473 --remote-debugging-address=127.0.0.1'
+              UserDataFolder = "$root\report\isolated-profile\webview"
+            }
+            $created = @()
+            try {
+              foreach ($name in $policies.Keys) {
+                $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\$name"
+                New-Item -Path $key -Force | Out-Null
+                if ((Get-Item $key).GetValueNames() -contains 'docin.exe') { throw 'Refusing to overwrite an existing Docin automation policy.' }
+                New-ItemProperty -Path $key -Name 'docin.exe' -Value $policies[$name] -PropertyType String | Out-Null
+                $created += $key
+              }
+              node e2e-native\windows-product-smoke.mjs
+              if ($LASTEXITCODE) { throw "$source Windows product checks failed." }
+            } finally {
+              foreach ($key in $created) { Remove-ItemProperty -LiteralPath $key -Name 'docin.exe' }
+            }
           }
       - name: Upload Windows product evidence
         if: always()
@@ -158,6 +175,7 @@ jobs:
       - name: Exercise actual packaged products
         run: |
           set -euo pipefail
+          failures=0
           while IFS= read -r -d '' package; do
             relative="${package#"$RUNNER_TEMP/packages/"}"
             identity="${relative//\//-}"
@@ -180,11 +198,11 @@ jobs:
             export XDG_CONFIG_HOME="$root/profile/config"
             export XDG_CACHE_HOME="$root/profile/cache"
             export WEBKIT_DISABLE_COMPOSITING_MODE=1
-            xvfb-run -a dbus-run-session -- bash -c '
+            if xvfb-run -a dbus-run-session -- bash -c '
               set -euo pipefail
               tauri-driver --native-host 127.0.0.1 --port 4444 > "$PRODUCT_REPORT_DIRECTORY/driver.log" 2>&1 &
               driver_pid=$!
-              trap '\''kill "$driver_pid" 2>/dev/null || true'\'' EXIT
+              trap '\''kill "$driver_pid" 2>/dev/null || true; wait "$driver_pid" 2>/dev/null || true'\'' EXIT
               for attempt in {1..50}; do
                 if curl --silent --fail http://127.0.0.1:4444/status > /dev/null; then break; fi
                 if ! kill -0 "$driver_pid" 2>/dev/null; then
@@ -195,8 +213,14 @@ jobs:
               done
               curl --silent --show-error --fail http://127.0.0.1:4444/status
               node node_modules/@wdio/cli/bin/wdio.js run e2e-native/product.wdio.conf.mjs
-            '
+            '; then
+              echo "Passed: $identity"
+            else
+              echo "::error::Packaged product checks failed: $identity"
+              failures=$((failures + 1))
+            fi
           done < <(find "$RUNNER_TEMP/packages" -type f \( -name "*.deb" -o -name "*.AppImage" \) -print0)
+          test "$failures" -eq 0
 
       - name: Upload product evidence
         if: always()

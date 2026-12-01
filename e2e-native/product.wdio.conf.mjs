@@ -1,4 +1,7 @@
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const application = process.env.PRODUCT_BINARY;
 if (!application) throw new Error('PRODUCT_BINARY must identify an extracted product executable.');
@@ -19,7 +22,18 @@ export const config = {
     await browser.switchToWindow(handle);
   },
   afterTest: async (_test, _context, { passed }) => {
-    if (!passed) await browser.saveScreenshot(`${process.env.PRODUCT_REPORT_DIRECTORY}/failure.png`);
+    if (!passed) {
+      const directory = process.env.PRODUCT_REPORT_DIRECTORY;
+      writeFileSync(join(directory, 'failure.txt'), await $('body').getText());
+      const found = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '.'], { encoding: 'utf8' });
+      if (found.error) throw found.error;
+      const windows = found.stdout.trim().split('\n').filter(Boolean).map(id => ({
+        id,
+        title: spawnSync('xdotool', ['getwindowname', id], { encoding: 'utf8' }).stdout.trim(),
+      }));
+      writeFileSync(join(directory, 'native-windows.json'), `${JSON.stringify(windows, null, 2)}\n`);
+      await browser.saveScreenshot(join(directory, 'failure.png'));
+    }
   },
   mochaOpts: { timeout: 90000 },
   waitforTimeout: 15000,

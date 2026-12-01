@@ -37,6 +37,10 @@ preview, native picker cancellation, verified folder selection, both documents o
 subsequent saves, and recovery after process relaunch. Current-build checks also exercise
 Undo/Redo menu actions. Administrative extraction is guarded against custom actions; it
 does not validate installation, uninstall, shortcuts, signing, or SmartScreen.
+Elevated GitHub-hosted Windows runners use Microsoft's supported, per-`docin.exe` HKLM
+WebView2 debugging/profile policies because elevated WebView2 ignores environment
+overrides. The workflow refuses pre-existing values and removes its values in `finally`;
+it never applies these policies to a developer machine.
 
 Linux checks Debian and extracted AppImage payloads on isolated Ubuntu 22.04 x64 and arm64
 runners using an external `tauri-driver`/WebKit driver, not embedded test plugins or mocked

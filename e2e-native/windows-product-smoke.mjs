@@ -29,10 +29,8 @@ async function launch() {
   app = spawn(binary, [], {
     env: {
       ...process.env,
-      ...(process.env.GITHUB_ACTIONS === 'true' ? {} : {
-        APPDATA: join(profile, 'roaming'),
-        LOCALAPPDATA: join(profile, 'local'),
-      }),
+      APPDATA: join(profile, 'roaming'),
+      LOCALAPPDATA: join(profile, 'local'),
       WEBVIEW2_USER_DATA_FOLDER: join(profile, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
     },

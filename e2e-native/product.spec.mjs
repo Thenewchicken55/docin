@@ -12,7 +12,15 @@ const suffix = '\n\nSecond native disk write.';
 async function replaceSource(text) {
   await $('.cm-content').click();
   await browser.keys(['Control', 'a']);
-  await browser.keys(text);
+  await typeText(text);
+}
+
+async function typeText(text) {
+  const lines = text.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (index) await browser.keys('Enter');
+    if (line) await browser.keys(line);
+  }
 }
 
 async function expectText(selector, text) {
@@ -70,7 +78,7 @@ describe('unmodified packaged Docin product', () => {
 
     await $('.cm-content').click();
     await browser.keys(['Control', 'End']);
-    await browser.keys(suffix);
+    await typeText(suffix);
     await browser.keys(['Control', 's']);
     await browser.waitUntil(() => readFileSync(introPath, 'utf8') === intro + suffix, {
       timeoutMsg: 'Subsequent native Save did not update the existing project folder.',
