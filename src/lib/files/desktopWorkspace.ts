@@ -4,7 +4,7 @@ import { flushWorkspacePersistence, useWorkspaceStore } from '../../store/worksp
 import { parseProject, serializeProject, type ProjectFileEntry } from '../project/format';
 import { cancelBrowserOverwrite, clearBrowserWorkspace, saveBrowserWorkspace } from './browserWorkspace';
 
-type NativeWorkspace = {
+export type NativeWorkspace = {
   token: string;
   name: string;
   entries: ProjectFileEntry[];
@@ -51,7 +51,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function applyNativeWorkspace(workspace: NativeWorkspace) {
+export function applyNativeWorkspace(workspace: NativeWorkspace) {
   const entries = workspace.entries.some(entry => entry.path === 'project.json')
     ? workspace.entries
     : [...workspace.entries, { path: 'project.json', text: JSON.stringify({ app: 'docin', schemaVersion: 1, name: workspace.name }) }];
@@ -164,6 +164,6 @@ export function saveWorkspace(options: { automatic?: boolean; confirmOverwrite?:
   return pendingSave;
 }
 
-export async function readNativeProjectFolder(): Promise<ProjectFileEntry[] | null> {
-  return invoke<ProjectFileEntry[] | null>('import_project_folder');
+export async function readNativeProjectFolder(): Promise<NativeWorkspace | null> {
+  return invoke<NativeWorkspace | null>('import_project_folder');
 }

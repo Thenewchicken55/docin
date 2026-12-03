@@ -18,7 +18,7 @@ import {
   readProjectZip,
   writeProjectToFolder,
 } from '../../lib/project/webTransfer';
-import { isDesktop, readNativeProjectFolder } from '../../lib/files/desktopWorkspace';
+import { applyNativeWorkspace, isDesktop, readNativeProjectFolder, type NativeWorkspace } from '../../lib/files/desktopWorkspace';
 
 type ProjectModalProps = {
   mode: 'export' | 'import';
@@ -46,6 +46,7 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [nativeWorkspace, setNativeWorkspace] = useState<NativeWorkspace | null>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const folderSupported = isDesktop() || canWriteToFolder() || 'webkitdirectory' in document.createElement('input');
@@ -128,13 +129,18 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
 
   const handleImport = async () => {
     if (!preview) return;
-    if (importMode === 'replace') {
+    if (nativeWorkspace) {
       if (onBeforeReplace && !await onBeforeReplace()) return;
-      replaceWorkspace(preview.files, preview.selectedPath, preview.name);
+      applyNativeWorkspace(nativeWorkspace);
     } else {
-      mergeWorkspace(preview.files);
+      if (importMode === 'replace') {
+        if (onBeforeReplace && !await onBeforeReplace()) return;
+        replaceWorkspace(preview.files, preview.selectedPath, preview.name);
+      } else {
+        mergeWorkspace(preview.files);
+      }
+      applyProjectSettings(preview.settings);
     }
-    applyProjectSettings(preview.settings);
     onClose();
   };
 
@@ -179,9 +185,13 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
               <div className="project-actions">
                 <button
                   className="secondary-button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (isDesktop()) {
-                      void acceptEntries(readNativeProjectFolder());
+                      const workspace = await readNativeProjectFolder();
+                      if (workspace) {
+                        setNativeWorkspace({ token: workspace.token, name: workspace.name, entries: workspace.entries });
+                        void acceptEntries(Promise.resolve(workspace.entries));
+                      }
                     } else if (canWriteToFolder()) {
                       void acceptEntries(readProjectDirectory());
                     } else {

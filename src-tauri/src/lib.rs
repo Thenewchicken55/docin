@@ -76,15 +76,18 @@ async fn save_workspace(
 #[tauri::command]
 async fn import_project_folder(
   window: tauri::WebviewWindow,
-) -> Result<Option<Vec<ProjectFileEntry>>, String> {
+  state: tauri::State<'_, WorkspaceState>,
+) -> Result<Option<NativeWorkspace>, String> {
   main_window(&window)?;
+  let state = state.0.clone();
   tauri::async_runtime::spawn_blocking(move || {
     let Some(folder) = window.dialog().file().blocking_pick_folder() else {
       return Ok(None);
     };
     let path = folder.into_path().map_err(|e| e.to_string())?;
-    let (_, workspace) = Session::open(&path)?;
-    Ok(Some(workspace.entries))
+    let (session, workspace) = Session::open(&path)?;
+    *state.lock().map_err(|e| e.to_string())? = Some(session);
+    Ok(Some(workspace))
   })
   .await
   .map_err(|e| e.to_string())?
