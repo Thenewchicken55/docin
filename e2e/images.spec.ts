@@ -31,7 +31,7 @@ test.describe('local images', () => {
     await page.getByLabel('Caption', { exact: true }).fill('Uploaded screenshot');
     await page.getByRole('dialog').getByRole('button', { name: 'Insert figure', exact: true }).click();
 
-    await expect(page.locator('.cm-content')).toContainText('![shot](images/shot.png)');
+    await expect(page.locator('.cm-content')).toContainText('![shot](<images/shot.png>)');
     await expect(page.locator('.tree-name').getByText('images', { exact: true })).toBeVisible();
     await expect(page.locator('.tree-name').getByText('shot.png', { exact: true })).toBeVisible();
 
@@ -59,7 +59,7 @@ test.describe('local images', () => {
         schemaVersion: 1,
         app: 'docin',
         name: 'Image project',
-        files: [{ path: 'docs/intro.md' }],
+        files: [{ path: 'docs/intro.md' }, { path: 'docs/images/pic.png' }],
       })),
       'docs/intro.md': strToU8('# Intro\n\n![Diagram](images/pic.png)\n'),
       'docs/images/pic.png': new Uint8Array(PNG_BYTES),

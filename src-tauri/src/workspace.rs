@@ -134,11 +134,9 @@ fn entry_bytes(entry: &ProjectFileEntry) -> Result<Vec<u8>, String> {
   let is_asset = entry.path != "project.json" && image(&entry.path);
   match (&entry.text, &entry.data) {
     (Some(text), None) if !is_asset => Ok(text.as_bytes().to_vec()),
-    (None, Some(data)) if is_asset => {
-      BASE64
-        .decode(data)
-        .map_err(|e| format!("Invalid base64 payload for {}: {e}", entry.path))
-    }
+    (None, Some(data)) if is_asset => BASE64
+      .decode(data)
+      .map_err(|e| format!("Invalid base64 payload for {}: {e}", entry.path)),
     _ => Err(format!(
       "{} must carry {} payload",
       entry.path,
@@ -469,7 +467,10 @@ mod tests {
       .iter()
       .find(|e| e.path == "docs/images/pic.png")
       .expect("image entry");
-    assert_eq!(BASE64.decode(saved.data.as_deref().unwrap()).unwrap(), updated);
+    assert_eq!(
+      BASE64.decode(saved.data.as_deref().unwrap()).unwrap(),
+      updated
+    );
   }
 
   #[test]
