@@ -9,8 +9,10 @@ import {
   Trash2,
   Plus,
   X,
+  Image as ImageIcon,
 } from 'lucide-react';
 import type { DocumentFile } from '../../types/workspace';
+import { isImagePath } from '../../lib/images/assets';
 import type { WorkspaceState } from '../../store/workspaceStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { FileNameForm } from '../FileNameForm';
@@ -147,6 +149,9 @@ function findFolder(nodes: FolderNode[], path: string): FolderNode | null {
 }
 
 function getFileIcon(name: string) {
+  if (isImagePath(name)) {
+    return <ImageIcon size={15} className="file-type-icon file-type-image" />;
+  }
   const ext = name.split('.').pop()?.toLowerCase();
   switch (ext) {
     case 'md':

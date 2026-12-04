@@ -92,7 +92,7 @@ describe('directory picker import', () => {
   it('reads nested project documents locally and skips unrelated directories', async () => {
     const ignored = { kind: 'directory', name: '.git', values: vi.fn(() => { throw new Error('Must not inspect .git'); }) };
     const picker = vi.fn(async () => directory('project', [
-      file('project.json', entries[0].text),
+      file('project.json', entries[0].text ?? ''),
       directory('docs', [directory('nested', [file('guide.md', '# Guide')]), file('raw.TXT', '<b>literal</b>')]),
       ignored,
       file('unrelated.txt', 'Not in docs'),
@@ -164,7 +164,7 @@ describe('zip transport', () => {
 
   it('does not strip unrelated root folders into a single project', async () => {
     const zip = zipSync({
-      'one/project.json': strToU8(entries[0].text),
+      'one/project.json': strToU8(entries[0].text ?? ''),
       'two/docs/intro.md': strToU8('# From another root'),
     });
     const read = await readProjectZip(new File([zip], 'unrelated.zip'));
@@ -175,9 +175,9 @@ describe('zip transport', () => {
 
   it('filters oversized and unsupported archive entries before decoding', async () => {
     const zip = zipSync({
-      ...Object.fromEntries(entries.map(({ path, text }) => [path, strToU8(text)])),
+      ...Object.fromEntries(entries.map(({ path, text }) => [path, strToU8(text ?? '')])),
       'docs/oversized.md': new Uint8Array(MAX_FILE_BYTES + MAX_METADATA_BYTES + 1),
-      'docs/image.png': strToU8('Not a document'),
+      'docs/image.bmp': strToU8('Not a document'),
     });
     const read = await readProjectZip(new File([zip], 'filtered.zip'));
 
@@ -189,7 +189,7 @@ describe('zip transport', () => {
       ...entries,
       { path: 'docs/../escape.md', text: 'Outside docs' },
       { path: '/docs/absolute.md', text: 'Absolute' },
-      { path: 'docs/logo.png', text: 'Not Markdown' },
+      { path: 'docs/logo.bmp', text: 'Not Markdown' },
     ]);
 
     expect(await readProjectZip(new File([zip], 'safe.zip'))).toEqual(entries);
@@ -302,7 +302,7 @@ describe('folder transport', () => {
     }));
 
     await expect(writeProjectToFolder([entries[0]])).rejects.toMatchObject({ cause: failure });
-    expect(writable.write).toHaveBeenCalledWith(entries[0].text);
+    expect(writable.write).toHaveBeenCalledWith(entries[0].text ?? '');
   });
 });
 
@@ -313,7 +313,7 @@ describe('folder input', () => {
     return created;
   }
 
-  it('strips the chosen root folder and keeps markdown only', async () => {
+  it('strips the chosen root folder and keeps project documents and images', async () => {
     const read = await readProjectFolder([
       file('my-docs/project.json', '{"schemaVersion":1}'),
       file('my-docs/docs/a.md', '# A'),
@@ -322,7 +322,7 @@ describe('folder input', () => {
       file('my-docs/docs/logo.png', 'binary'),
     ]);
 
-    expect(read.map((entry) => entry.path)).toEqual(['project.json', 'docs/a.md']);
+    expect(read.map((entry) => entry.path)).toEqual(['project.json', 'docs/a.md', 'docs/logo.png']);
   });
 
   it('skips oversized metadata and documents without reading their content', async () => {

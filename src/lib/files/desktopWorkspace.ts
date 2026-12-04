@@ -1,14 +1,30 @@
 import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import { flushWorkspacePersistence, useWorkspaceStore } from '../../store/workspaceStore';
+import { base64ToBytes, bytesToBase64 } from '../images/assets';
 import { parseProject, serializeProject, type ProjectFileEntry } from '../project/format';
 import { cancelBrowserOverwrite, clearBrowserWorkspace, saveBrowserWorkspace } from './browserWorkspace';
+
+/** Wire shape for Tauri IPC: binary payloads travel as base64 strings. */
+export type NativeFileEntry = {
+  path: string;
+  text?: string;
+  data?: string;
+};
 
 export type NativeWorkspace = {
   token: string;
   name: string;
-  entries: ProjectFileEntry[];
+  entries: NativeFileEntry[];
 };
+
+function toNativeEntries(entries: ProjectFileEntry[]): NativeFileEntry[] {
+  return entries.map(entry =>
+    entry.data !== undefined
+      ? { path: entry.path, data: bytesToBase64(entry.data) }
+      : { path: entry.path, text: entry.text ?? '' }
+  );
+}
 
 type WorkspaceIO = {
   session: { token: string; name: string } | null;
@@ -47,15 +63,29 @@ export function projectEntries(): ProjectFileEntry[] {
   });
 }
 
+/** Entries converted for Tauri IPC, where binary payloads are base64 strings. */
+export function nativeProjectEntries(): NativeFileEntry[] {
+  return toNativeEntries(projectEntries());
+}
+
+export function nativeEntriesToProject(entries: NativeFileEntry[]): ProjectFileEntry[] {
+  return entries.map(entry =>
+    entry.data !== undefined
+      ? { path: entry.path, data: base64ToBytes(entry.data) }
+      : { path: entry.path, text: entry.text ?? '' }
+  );
+}
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 export function applyNativeWorkspace(workspace: NativeWorkspace) {
-  const entries = workspace.entries.some(entry => entry.path === 'project.json')
-    ? workspace.entries
-    : [...workspace.entries, { path: 'project.json', text: JSON.stringify({ app: 'docin', schemaVersion: 1, name: workspace.name }) }];
-  const imported = parseProject(entries, { includeUnlisted: true, allowEmpty: true });
+  const native = workspace.entries;
+  const entries = native.some(entry => entry.path === 'project.json')
+    ? native
+    : [...native, { path: 'project.json', text: JSON.stringify({ app: 'docin', schemaVersion: 1, name: workspace.name }) }];
+  const imported = parseProject(nativeEntriesToProject(entries), { includeUnlisted: true, allowEmpty: true });
   const state = useWorkspaceStore.getState();
   resetWorkspaceDestination();
   state.replaceWorkspace(imported.files, imported.selectedPath, imported.name);
@@ -105,7 +135,7 @@ export function saveWorkspace(options: { automatic?: boolean; confirmOverwrite?:
     useWorkspaceIO.setState({ busy: true, error: null, notice: null, overwriteFolder: null });
     try {
       if (isDesktop()) {
-        const entries = projectEntries();
+        const entries = nativeProjectEntries();
         if (session) {
           await invoke('save_workspace', { token: session.token, entries });
         } else {

@@ -12,8 +12,8 @@ function snapshot(documents: Record<string, string>): ProjectFileEntry[] {
   });
 }
 
-function folder(initial: Record<string, string> = {}) {
-  const files = new Map(Object.entries(initial));
+function folder(initial: Record<string, string | Uint8Array> = {}) {
+  const files = new Map<string, string | Uint8Array>(Object.entries(initial));
   const directories = new Set<string>(['']);
   for (const path of files.keys()) {
     const segments = path.split('/');
@@ -29,14 +29,15 @@ function folder(initial: Record<string, string> = {}) {
     kind: 'file', name: path.split('/').pop()!,
     getFile: async () => {
       if (!files.has(path)) throw missing();
-      return new File([files.get(path)!], path);
+      const content = files.get(path)!;
+      return new File([typeof content === 'string' ? content : new Uint8Array(content)], path);
     },
     createWritable: async () => {
-      let pending = '';
+      let pending: string | Uint8Array = '';
       return {
-        write: async (text) => {
+        write: async (data: string | Uint8Array) => {
           if (control.fail === path) throw new Error('Simulated disk failure');
-          pending = text;
+          pending = data;
         },
         close: async () => { files.set(path, pending); writes.push(path); },
         abort,
@@ -110,7 +111,7 @@ describe('browser project folder saves', () => {
 
   it('requires explicit confirmation before overwriting an existing recognized project', async () => {
     const original = snapshot({ 'docs/a.md': '# Original' });
-    const disk = folder(Object.fromEntries(original.map(entry => [entry.path, entry.text])));
+    const disk = folder(Object.fromEntries(original.map(entry => [entry.path, entry.text ?? ''])));
     const changed = snapshot({ 'docs/a.md': '# Changed' });
     expect(await saveBrowserWorkspace(changed, [], 1)).toEqual({ status: 'confirm', name: 'Chosen folder' });
     expect(disk.writes).toEqual([]);
@@ -157,7 +158,7 @@ describe('browser project folder saves', () => {
 
   it('never opens a picker for autosave, including while overwrite confirmation is pending', async () => {
     const entries = snapshot({ 'docs/a.md': '# A' });
-    const disk = folder(Object.fromEntries(entries.map(entry => [entry.path, entry.text])));
+    const disk = folder(Object.fromEntries(entries.map(entry => [entry.path, entry.text ?? ''])));
     expect((await saveBrowserWorkspace(entries, [], 1, { automatic: true })).status).toBe('recovery');
     expect(disk.picker).not.toHaveBeenCalled();
     await saveBrowserWorkspace(entries, [], 1);
@@ -180,12 +181,12 @@ describe('browser project folder saves', () => {
     expect((await saveBrowserWorkspace(entries, [], 1)).status).toBe('written');
     expect(disk.picker).toHaveBeenCalledOnce();
     expect(disk.writes).toEqual(['docs/a.md', 'docs/nested/raw.txt', 'project.json']);
-    expect(disk.files.get('project.json')).toBe(entries[0].text);
+    expect(disk.files.get('project.json')).toBe(entries[0].text ?? '');
   });
 
   it('refuses all writes if metadata changes while overwrite confirmation is open', async () => {
     const original = snapshot({ 'docs/a.md': '# Original' });
-    const disk = folder(Object.fromEntries(original.map(entry => [entry.path, entry.text])));
+    const disk = folder(Object.fromEntries(original.map(entry => [entry.path, entry.text ?? ''])));
     const changed = snapshot({ 'docs/a.md': '# Changed', 'docs/new.md': '# New' });
     expect((await saveBrowserWorkspace(changed, [], 1)).status).toBe('confirm');
     const externalMetadata = `${disk.files.get('project.json')}\n`;

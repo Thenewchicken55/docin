@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
@@ -10,13 +11,19 @@ use uuid::Uuid;
 const MAX_METADATA: usize = 1_000_000;
 const MAX_FILE: usize = 5_000_000;
 const MAX_FILES: usize = 500;
+const MAX_ASSETS: usize = 500;
 const MAX_BYTES: usize = 25_000_000;
 const MAX_ENTRIES: usize = 2_000;
+const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ProjectFileEntry {
   path: String,
-  text: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  text: Option<String>,
+  /// Base64-encoded binary payload for image assets.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  data: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -29,7 +36,7 @@ pub struct NativeWorkspace {
 pub struct Session {
   root: Dir,
   token: String,
-  baseline: BTreeMap<String, String>,
+  baseline: BTreeMap<String, Vec<u8>>,
 }
 
 fn err(context: &str, error: impl std::fmt::Display) -> String {
@@ -75,9 +82,16 @@ fn valid_segment(segment: &str) -> bool {
   )
 }
 
-fn markdown(path: &str) -> bool {
+fn document(path: &str) -> bool {
   let lower = path.to_ascii_lowercase();
   lower.ends_with(".md") || lower.ends_with(".markdown") || lower.ends_with(".txt")
+}
+
+fn image(path: &str) -> bool {
+  let lower = path.to_ascii_lowercase();
+  IMAGE_EXTENSIONS
+    .iter()
+    .any(|ext| lower.ends_with(&format!(".{ext}")))
 }
 
 fn validate_path(path: &str) -> Result<(), String> {
@@ -89,7 +103,7 @@ fn validate_path(path: &str) -> Result<(), String> {
     || parts.len() > 66
     || parts[0] != "docs"
     || !parts.iter().all(|p| valid_segment(p))
-    || !markdown(path)
+    || !(document(path) || image(path))
   {
     return Err(format!("Invalid project path: {path}"));
   }
@@ -116,17 +130,33 @@ fn validate_metadata(text: &str) -> Result<(), String> {
   Ok(())
 }
 
-fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, String>, String> {
-  if entries.len() > MAX_FILES + 1
-    || entries.iter().filter(|e| e.path != "project.json").count() > MAX_FILES
-    || entries.len() > MAX_ENTRIES
-  {
+fn entry_bytes(entry: &ProjectFileEntry) -> Result<Vec<u8>, String> {
+  let is_asset = entry.path != "project.json" && image(&entry.path);
+  match (&entry.text, &entry.data) {
+    (Some(text), None) if !is_asset => Ok(text.as_bytes().to_vec()),
+    (None, Some(data)) if is_asset => {
+      BASE64
+        .decode(data)
+        .map_err(|e| format!("Invalid base64 payload for {}: {e}", entry.path))
+    }
+    _ => Err(format!(
+      "{} must carry {} payload",
+      entry.path,
+      if is_asset { "binary" } else { "text" }
+    )),
+  }
+}
+
+fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, Vec<u8>>, String> {
+  if entries.len() > MAX_ENTRIES {
     return Err("Project has too many files".into());
   }
   let mut result = BTreeMap::new();
   let mut aliases = HashSet::new();
   let mut components = BTreeMap::<String, String>::new();
   let mut bytes = 0usize;
+  let mut documents = 0usize;
+  let mut assets = 0usize;
   for entry in entries {
     validate_path(&entry.path)?;
     let segments: Vec<_> = entry.path.split('/').collect();
@@ -142,25 +172,41 @@ fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, S
     if components.len() > MAX_ENTRIES + 1 {
       return Err("Project has too many directory entries".into());
     }
+    let payload = entry_bytes(&entry)?;
     let limit = if entry.path == "project.json" {
       MAX_METADATA
     } else {
       MAX_FILE
     };
-    if entry.text.len() > limit {
+    if payload.len() > limit {
       return Err(format!("{} exceeds its size limit", entry.path));
     }
+    if entry.path != "project.json" {
+      if image(&entry.path) {
+        assets += 1;
+        if assets > MAX_ASSETS {
+          return Err("Project has too many images".into());
+        }
+      } else {
+        documents += 1;
+        if documents > MAX_FILES {
+          return Err("Project has too many documents".into());
+        }
+      }
+    }
     bytes = bytes
-      .checked_add(entry.text.len())
+      .checked_add(payload.len())
       .ok_or("Project is too large")?;
     if bytes > MAX_BYTES {
       return Err("Project exceeds the aggregate size limit".into());
     }
     if entry.path == "project.json" {
-      validate_metadata(&entry.text)?;
+      let text = String::from_utf8(payload.clone())
+        .map_err(|e| format!("project.json is not UTF-8: {e}"))?;
+      validate_metadata(&text)?;
     }
     if !aliases.insert(entry.path.to_lowercase())
-      || result.insert(entry.path.clone(), entry.text).is_some()
+      || result.insert(entry.path.clone(), payload).is_some()
     {
       return Err(format!(
         "Duplicate or case-alias project path: {}",
@@ -171,7 +217,7 @@ fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, S
   Ok(result)
 }
 
-fn read_file(dir: &Dir, name: &str, limit: usize) -> Result<String, String> {
+fn read_bytes(dir: &Dir, name: &str, limit: usize) -> Result<Vec<u8>, String> {
   let mut options = OpenOptions::new();
   options.read(true).follow(FollowSymlinks::No);
   let file = dir.open_with(name, &options).map_err(|e| err(name, e))?;
@@ -186,6 +232,11 @@ fn read_file(dir: &Dir, name: &str, limit: usize) -> Result<String, String> {
   if bytes.len() > limit {
     return Err(format!("{name} exceeds its size limit"));
   }
+  Ok(bytes)
+}
+
+fn read_file(dir: &Dir, name: &str, limit: usize) -> Result<String, String> {
+  let bytes = read_bytes(dir, name, limit)?;
   String::from_utf8(bytes).map_err(|e| err(&format!("{name} is not UTF-8"), e))
 }
 
@@ -260,16 +311,36 @@ fn scan_docs(
       }
       let child = dir.open_dir_nofollow(&name).map_err(|e| err(&path, e))?;
       scan_docs(&child, &path, output, count, bytes, depth + 1)?;
-    } else if markdown(&name) {
+    } else if document(&name) || image(&name) {
       validate_path(&path)?;
-      let text = read_file(dir, &name, MAX_FILE)?;
-      *bytes += text.len();
+      let entry = if image(&name) {
+        let payload = read_bytes(dir, &name, MAX_FILE)?;
+        *bytes += payload.len();
+        ProjectFileEntry {
+          path,
+          text: None,
+          data: Some(BASE64.encode(payload)),
+        }
+      } else {
+        let text = read_file(dir, &name, MAX_FILE)?;
+        *bytes += text.len();
+        ProjectFileEntry {
+          path,
+          text: Some(text),
+          data: None,
+        }
+      };
       if *bytes > MAX_BYTES {
         return Err("Project exceeds the aggregate size limit".into());
       }
-      output.push(ProjectFileEntry { path, text });
-      if output.iter().filter(|e| e.path != "project.json").count() > MAX_FILES {
-        return Err("Project has too many documents".into());
+      output.push(entry);
+      let documents = output
+        .iter()
+        .filter(|e| e.path != "project.json" && !image(&e.path))
+        .count();
+      let assets = output.iter().filter(|e| image(&e.path)).count();
+      if documents > MAX_FILES || assets > MAX_ASSETS {
+        return Err("Project has too many files".into());
       }
     }
   }
@@ -302,7 +373,16 @@ mod tests {
   fn entry(path: &str, text: &str) -> ProjectFileEntry {
     ProjectFileEntry {
       path: path.into(),
-      text: text.into(),
+      text: Some(text.into()),
+      data: None,
+    }
+  }
+
+  fn image_entry(path: &str, bytes: &[u8]) -> ProjectFileEntry {
+    ProjectFileEntry {
+      path: path.into(),
+      text: None,
+      data: Some(BASE64.encode(bytes)),
     }
   }
 
@@ -316,12 +396,13 @@ mod tests {
         entry("project.json", r#"{"app":"docin","schemaVersion":1}"#),
         entry("docs/old.md", "old"),
         entry("docs/nested/keep.txt", "keep"),
+        image_entry("docs/images/pic.png", b"\x89PNG"),
       ],
     )
     .unwrap();
     fs::write(dir.path().join("docs/unrelated.png"), "image").unwrap();
     let (_, reopened) = Session::open(dir.path()).unwrap();
-    assert_eq!(reopened.entries.len(), 3);
+    assert_eq!(reopened.entries.len(), 5);
     session
       .save_with_token(
         &workspace.token,
@@ -349,6 +430,46 @@ mod tests {
       fs::read_to_string(dir.path().join("unrelated.bin")).unwrap(),
       "keep"
     );
+  }
+
+  #[test]
+  fn image_bytes_round_trip_through_save_and_reopen() {
+    let dir = folder();
+    let png = b"\x89PNG\x00\x01\x02\xff";
+    let (mut session, workspace) = Session::create(
+      dir.path(),
+      vec![
+        entry("project.json", r#"{"app":"docin","schemaVersion":1}"#),
+        entry("docs/intro.md", "# Intro"),
+        image_entry("docs/images/pic.png", png),
+      ],
+    )
+    .unwrap();
+    assert_eq!(
+      fs::read(dir.path().join("docs/images/pic.png")).unwrap(),
+      png
+    );
+    let updated = b"\x89PNG\x00\x09\x08\xfe";
+    session
+      .save_with_token(
+        &workspace.token,
+        vec![
+          entry("docs/intro.md", "# Intro edited"),
+          image_entry("docs/images/pic.png", updated),
+        ],
+      )
+      .unwrap();
+    assert_eq!(
+      fs::read(dir.path().join("docs/images/pic.png")).unwrap(),
+      updated
+    );
+    let (_, reopened) = Session::open(dir.path()).unwrap();
+    let saved = reopened
+      .entries
+      .iter()
+      .find(|e| e.path == "docs/images/pic.png")
+      .expect("image entry");
+    assert_eq!(BASE64.decode(saved.data.as_deref().unwrap()).unwrap(), updated);
   }
 
   #[test]
@@ -560,7 +681,8 @@ impl Session {
     if exact_name(&root, "project.json")? {
       entries.push(ProjectFileEntry {
         path: "project.json".into(),
-        text: read_file(&root, "project.json", MAX_METADATA)?,
+        text: Some(read_file(&root, "project.json", MAX_METADATA)?),
+        data: None,
       });
     }
     if !exact_name(&root, "docs")? {
@@ -570,7 +692,10 @@ impl Session {
       .open_dir_nofollow("docs")
       .map_err(|e| err("Opening docs directory", e))?;
     let mut count = entries.len();
-    let mut bytes = entries.iter().map(|e| e.text.len()).sum();
+    let mut bytes = entries
+      .iter()
+      .map(|e| e.text.as_ref().map_or(0, |t| t.len()))
+      .sum();
     scan_docs(&docs, "docs", &mut entries, &mut count, &mut bytes, 0)?;
     let baseline = validate_entries(entries)?;
     let session = Self {
@@ -609,9 +734,20 @@ impl Session {
       entries: self
         .baseline
         .iter()
-        .map(|(path, text)| ProjectFileEntry {
-          path: path.clone(),
-          text: text.clone(),
+        .map(|(path, bytes)| {
+          if image(path) {
+            ProjectFileEntry {
+              path: path.clone(),
+              text: None,
+              data: Some(BASE64.encode(bytes)),
+            }
+          } else {
+            ProjectFileEntry {
+              path: path.clone(),
+              text: Some(String::from_utf8_lossy(bytes).into_owned()),
+              data: None,
+            }
+          }
         })
         .collect(),
     }
@@ -628,7 +764,7 @@ impl Session {
     self.save_snapshot(validate_entries(entries)?)
   }
 
-  fn verify(&self, path: &str, expected: &str) -> Result<(), String> {
+  fn verify(&self, path: &str, expected: &[u8]) -> Result<(), String> {
     let (parent, name) = parent_dir(&self.root, path, false)?;
     if !exact_name(&parent, &name)? {
       return Err(format!("External change detected: {path} is missing"));
@@ -638,16 +774,16 @@ impl Session {
     } else {
       MAX_FILE
     };
-    let current = read_file(&parent, &name, limit)?;
+    let current = read_bytes(&parent, &name, limit)?;
     if current != expected {
       return Err(format!("External change detected: {path}"));
     }
     Ok(())
   }
 
-  fn save_snapshot(&mut self, snapshot: BTreeMap<String, String>) -> Result<(), String> {
-    for (path, text) in &self.baseline {
-      self.verify(path, text)?;
+  fn save_snapshot(&mut self, snapshot: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    for (path, bytes) in &self.baseline {
+      self.verify(path, bytes)?;
     }
     let result = self.apply_snapshot(snapshot);
     result.map_err(|e| {
@@ -657,9 +793,9 @@ impl Session {
     })
   }
 
-  fn apply_snapshot(&mut self, snapshot: BTreeMap<String, String>) -> Result<(), String> {
-    for (path, text) in &snapshot {
-      if self.baseline.get(path) == Some(text) {
+  fn apply_snapshot(&mut self, snapshot: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    for (path, bytes) in &snapshot {
+      if self.baseline.get(path) == Some(bytes) {
         continue;
       }
       if let Some(old) = self.baseline.get(path) {
@@ -682,7 +818,7 @@ impl Session {
       let mut linked = false;
       let write_result = (|| -> Result<(), String> {
         file
-          .write_all(text.as_bytes())
+          .write_all(bytes)
           .map_err(|e| err("Writing temporary file", e))?;
         file
           .sync_all()
@@ -708,10 +844,10 @@ impl Session {
         let _ = parent.remove_file(&temp);
       }
       if linked {
-        self.baseline.insert(path.clone(), text.clone());
+        self.baseline.insert(path.clone(), bytes.clone());
       }
       write_result?;
-      self.baseline.insert(path.clone(), text.clone());
+      self.baseline.insert(path.clone(), bytes.clone());
     }
     let deleted: Vec<_> = self
       .baseline

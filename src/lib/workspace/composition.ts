@@ -4,6 +4,7 @@ import type { DocumentFile } from '../../types/workspace';
 import { isMarkdownPath } from '../project/format';
 import { parseHeadings, parseMarkdown } from '../markdown/headingParser';
 import { resolveWorkspaceLink } from '../markdown/workspaceLinks';
+import { resolveProjectImagePath } from '../images/assets';
 
 export type CompositionSelection = {
   selectedPaths: string[];
@@ -65,7 +66,10 @@ function identifierEdit(source: string, node: Definition | LinkReference | Image
   throw new Error('Cannot locate a reference-link label.');
 }
 
-export function buildProjectComposition(files: readonly DocumentFile[]): { content: string; warnings: string[] } {
+export function buildProjectComposition(
+  files: readonly DocumentFile[],
+  workspaceFiles: readonly DocumentFile[] = files,
+): { content: string; warnings: string[] } {
   let offset = 0;
   const documents = files.filter(file => isMarkdownPath(file.path)).map(file => {
     const tree = parseMarkdown(file.content);
@@ -81,6 +85,8 @@ export function buildProjectComposition(files: readonly DocumentFile[]): { conte
   }))]));
   const warnings = new Set<string>();
   const edits: { from: number; to: number; text: string }[] = [];
+  const imagePaths = new Set(workspaceFiles.filter(file => file.image).map(file => file.path));
+  let localImages = 0;
   const identifiers = new Map<string, Map<string, string>>();
   if (documents.length > 1) {
     const reserved = new Set<string>();
@@ -100,6 +106,10 @@ export function buildProjectComposition(files: readonly DocumentFile[]): { conte
   }
   for (const document of documents) {
     visit(document.tree, node => {
+      if (node.type === 'image' && resolveProjectImagePath(node.url, document.path, imagePaths)) {
+        localImages += 1;
+        return;
+      }
       if (node.type === 'definition' || node.type === 'linkReference' || node.type === 'imageReference') {
         const identifier = identifiers.get(document.path)?.get(node.identifier);
         if (identifier) {
@@ -136,5 +146,8 @@ export function buildProjectComposition(files: readonly DocumentFile[]): { conte
     previous = edit.to;
   }
   parts.push(source.slice(previous));
+  if (localImages > 0) {
+    warnings.add(`${localImages} project image${localImages === 1 ? ' is' : 's are'} referenced by relative path and ${localImages === 1 ? 'is' : 'are'} not embedded in the composition.`);
+  }
   return { content: parts.join(''), warnings: [...warnings] };
 }

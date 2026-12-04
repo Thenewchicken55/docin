@@ -18,6 +18,7 @@ import type { LintError } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
 import { cancelWorkspaceOverwrite, isDesktop, openDesktopWorkspace, resetWorkspaceDestination, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
 import { isMarkdownPath } from './lib/project/format';
+import { documentsReferencingImage } from './lib/images/references';
 import { useWorkspaceIndex } from './hooks/useWorkspaceIndex';
 import { useEditorCommands } from './lib/editor/commands';
 import { resolveWorkspaceLink } from './lib/markdown/workspaceLinks';
@@ -115,6 +116,9 @@ function Workspace() {
   const deleteTarget = pendingDelete?.revision === workspaceRevision && files.includes(pendingDelete.file)
     ? pendingDelete.file
     : null;
+  const deleteReferences = deleteTarget?.image
+    ? documentsReferencingImage(files, deleteTarget.path)
+    : [];
 
   const requestDeleteFile = useCallback((path: string) => {
     const state = useWorkspaceStore.getState();
@@ -424,6 +428,14 @@ function Workspace() {
               <Dialog.Title>Delete File</Dialog.Title>
               <Dialog.Description className="dialog-description">
                 Are you sure you want to delete <strong>{deleteTarget?.path}</strong>? This cannot be undone.
+                {deleteReferences.length > 0 && (
+                  <>
+                    {' '}It is referenced by {deleteReferences.length} document{deleteReferences.length === 1 ? '' : 's'}:{' '}
+                    {deleteReferences.slice(0, 5).join(', ')}
+                    {deleteReferences.length > 5 ? ` and ${deleteReferences.length - 5} more` : ''}.
+                    Those images will show as missing in preview.
+                  </>
+                )}
               </Dialog.Description>
               <div className="dialog-actions">
                 <Dialog.Close asChild>

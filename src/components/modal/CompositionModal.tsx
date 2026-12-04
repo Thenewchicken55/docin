@@ -29,9 +29,9 @@ export function CompositionModal({
   const markdownFiles = useMemo(() => files.filter(file => isMarkdownPath(file.path)), [files]);
   const selectedFiles = useMemo(() => markdownFiles.filter(file => selectedPaths.includes(file.path)), [markdownFiles, selectedPaths]);
   const composition = useMemo(() => {
-    try { return { ok: true as const, ...buildProjectComposition(selectedFiles) }; }
+    try { return { ok: true as const, ...buildProjectComposition(selectedFiles, files) }; }
     catch (error) { return { ok: false as const, error: `Cannot compose documents: ${String(error)}` }; }
-  }, [selectedFiles]);
+  }, [selectedFiles, files]);
   const composedContent = composition.ok ? composition.content : '';
   const canExport = composition.ok && Boolean(composedContent.trim());
 

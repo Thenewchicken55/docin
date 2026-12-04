@@ -71,9 +71,11 @@ type MarkdownPreviewProps = {
   content: string;
   className?: string;
   onNavigate?: (href: string) => boolean;
+  /** Maps a Markdown image source to a display URL, or null when it is missing. */
+  resolveImage?: (src: string) => string | null;
 };
 
-export function MarkdownPreview({ content, className, onNavigate }: MarkdownPreviewProps) {
+export function MarkdownPreview({ content, className, onNavigate, resolveImage }: MarkdownPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const prefix = `user-content-${useId().replace(/:/g, '')}-`;
   const previewComponents = useMemo<Components>(() => ({
@@ -98,7 +100,17 @@ export function MarkdownPreview({ content, className, onNavigate }: MarkdownPrev
         }}
       >{children}</a>;
     },
-  }), [prefix, onNavigate]);
+    img: ({ src, alt, node: _node, ...props }) => {
+      if (resolveImage && typeof src === 'string' && src) {
+        const resolved = resolveImage(src);
+        if (resolved === null) {
+          return <span className="md-image-missing" title={src}>Image not found: {src}</span>;
+        }
+        return <img {...props} src={resolved} alt={alt ?? ''} />;
+      }
+      return <img {...props} src={src} alt={alt ?? ''} />;
+    },
+  }), [prefix, onNavigate, resolveImage]);
   const [highlight, setHighlight] = useState<typeof rehypeHighlight | null>(null);
   const [highlightError, setHighlightError] = useState(false);
   const hasHighlightableFence = [...content.matchAll(/^[ \t]*(?:```|~~~)[ \t]*([^\s`~]*)/gm)]

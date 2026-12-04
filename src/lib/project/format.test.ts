@@ -85,6 +85,45 @@ describe('serializeProject / parseProject', () => {
     expect(parsed.warnings).toEqual([]);
   });
 
+  it('round-trips binary image entries alongside documents', () => {
+    const base64 = 'iVBORw0KGgo=';
+    const entries = serializeProject({
+      name: 'With Images',
+      files: [
+        ...files,
+        { path: 'docs/images/shot.png', name: 'shot.png', content: '', image: { mime: 'image/png', data: base64 } },
+      ],
+      selectedPath: 'docs/intro.md',
+      settings,
+    });
+
+    expect(entries.map((entry) => entry.path)).toEqual([
+      'project.json',
+      'docs/intro.md',
+      'docs/guide.md',
+      'docs/images/shot.png',
+    ]);
+    const imageEntry = entries.find((entry) => entry.path === 'docs/images/shot.png');
+    expect(imageEntry?.text).toBeUndefined();
+    expect(imageEntry?.data).toBeInstanceOf(Uint8Array);
+    expect(imageEntry?.data).toHaveLength(8);
+
+    const parsed = parseProject(entries);
+    const imageFile = parsed.files.find((file) => file.path === 'docs/images/shot.png');
+    expect(imageFile?.image).toEqual({ mime: 'image/png', data: base64 });
+    expect(imageFile?.content).toBe('');
+  });
+
+  it('skips image files without binary payloads', () => {
+    const parsed = parseProject([
+      metadata({ files: [{ path: 'docs/intro.md' }, { path: 'docs/images/broken.png' }] }),
+      { path: 'docs/intro.md', text: '# Intro' },
+      { path: 'docs/images/broken.png', text: 'not binary' },
+    ]);
+    expect(parsed.files.map((file) => file.path)).toEqual(['docs/intro.md']);
+    expect(parsed.warnings.some((warning) => warning.includes('outside docs/'))).toBe(true);
+  });
+
   it('falls back to the first file when selectedPath is unknown', () => {
     const entries = serializeProject({
       name: 'Docs',
@@ -124,7 +163,7 @@ describe('serializeProject / parseProject', () => {
 
   it('enforces the metadata limit in UTF-8 bytes rather than character count', () => {
     const entry = metadata({ name: '\u00e9'.repeat(MAX_METADATA_BYTES / 2) });
-    expect(entry.text.length).toBeLessThan(MAX_METADATA_BYTES);
+    expect(entry.text!.length).toBeLessThan(MAX_METADATA_BYTES);
     expect(() => parseProject([entry])).toThrow(/project.json is larger than 1 MB/);
   });
 

@@ -18,7 +18,7 @@ import {
   readProjectZip,
   writeProjectToFolder,
 } from '../../lib/project/webTransfer';
-import { applyNativeWorkspace, isDesktop, readNativeProjectFolder, type NativeWorkspace } from '../../lib/files/desktopWorkspace';
+import { applyNativeWorkspace, isDesktop, nativeEntriesToProject, readNativeProjectFolder, type NativeWorkspace } from '../../lib/files/desktopWorkspace';
 
 type ProjectModalProps = {
   mode: 'export' | 'import';
@@ -189,8 +189,9 @@ export function ProjectModal({ mode, onClose, onBeforeReplace }: ProjectModalPro
                     if (isDesktop()) {
                       const workspace = await readNativeProjectFolder();
                       if (workspace) {
+                        const entries = nativeEntriesToProject(workspace.entries);
                         setNativeWorkspace({ token: workspace.token, name: workspace.name, entries: workspace.entries });
-                        void acceptEntries(Promise.resolve(workspace.entries));
+                        void acceptEntries(Promise.resolve(entries));
                       }
                     } else if (canWriteToFolder()) {
                       void acceptEntries(readProjectDirectory());

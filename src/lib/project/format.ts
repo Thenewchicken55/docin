@@ -1,5 +1,6 @@
 import type { DocumentFile } from '../../types/workspace';
 import type { EditorMode, Theme } from '../../store/workspaceStore';
+import { base64ToBytes, bytesToBase64, imageMimeForPath, isImagePath, normalizeAssetPath } from '../images/assets';
 
 export const PROJECT_METADATA_FILE = 'project.json';
 export const PROJECT_SCHEMA_VERSION = 1;
@@ -7,6 +8,7 @@ export const PROJECT_FILES_PREFIX = 'docs/';
 export const MAX_METADATA_BYTES = 1_000_000;
 export const MAX_FILE_BYTES = 5_000_000;
 export const MAX_PROJECT_FILES = 500;
+export const MAX_PROJECT_ASSETS = 500;
 export const MAX_PROJECT_BYTES = 25_000_000;
 export const MAX_PROJECT_ENTRIES = 2_000;
 
@@ -24,7 +26,10 @@ export type ProjectSettings = {
 /** One file of a project, addressed relative to the project root. */
 export type ProjectFileEntry = {
   path: string;
-  text: string;
+  /** Text payload for documents and project.json. */
+  text?: string;
+  /** Binary payload for image assets. Exactly one of `text`/`data` is set. */
+  data?: Uint8Array;
 };
 
 export type ProjectMetadata = {
@@ -72,6 +77,11 @@ export function isDocumentPath(path: string): boolean {
   return isMarkdownPath(path) || path.toLowerCase().endsWith('.txt');
 }
 
+/** Documents (Markdown/plain text) and image assets are the supported project files. */
+export function isProjectFilePath(path: string): boolean {
+  return isDocumentPath(path) || isImagePath(path);
+}
+
 /** Normalises separators and a leading `./` without touching case. */
 export function stripRelativePrefix(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\.\//, '').trim();
@@ -91,10 +101,19 @@ export function normalizeProjectPath(rawPath: string): string | null {
   return isDocumentPath(path) ? path : null;
 }
 
-/** `project.json` at the archive root, or a document path. */
+/** Normalises an image asset path inside a project, or `null` when invalid. */
+export function normalizeProjectAssetPath(rawPath: string): string | null {
+  return normalizeAssetPath(rawPath);
+}
+
+/** `project.json` at the archive root, or a document/asset path inside `docs/`. */
 export function isProjectEntryPath(path: string): boolean {
   const cleaned = stripRelativePrefix(path);
-  return cleaned === PROJECT_METADATA_FILE || normalizeProjectPath(cleaned) !== null;
+  return (
+    cleaned === PROJECT_METADATA_FILE ||
+    normalizeProjectPath(cleaned) !== null ||
+    normalizeProjectAssetPath(cleaned) !== null
+  );
 }
 
 export function serializeProject(input: {
@@ -108,12 +127,18 @@ export function serializeProject(input: {
   const seen = new Set<string>();
 
   for (const file of input.files) {
+    const imagePath = file.image ? normalizeProjectAssetPath(file.path) : null;
     const path =
+      (file.image ? imagePath : null) ??
       normalizeProjectPath(file.path) ??
       normalizeProjectPath(`${PROJECT_FILES_PREFIX}${file.name}`);
     if (!path || seen.has(path)) continue;
     seen.add(path);
-    entries.push({ path, text: file.content });
+    if (file.image && imagePath === path) {
+      entries.push({ path, data: base64ToBytes(file.image.data) });
+    } else {
+      entries.push({ path, text: file.content });
+    }
     listed.push({ path });
   }
 
@@ -149,25 +174,33 @@ export function parseProject(
 ): ProjectImport {
   const warnings: string[] = [];
   const documents = new Map<string, string>();
+  const assets = new Map<string, Uint8Array>();
   let metadataText: string | undefined;
   let ignored = 0;
 
   for (const entry of entries) {
     const cleaned = stripRelativePrefix(entry.path);
     if (cleaned === PROJECT_METADATA_FILE) {
-      metadataText = entry.text;
+      metadataText = entry.text ?? '';
       continue;
     }
-    const path = normalizeProjectPath(cleaned);
+    const path = normalizeProjectPath(cleaned) ?? normalizeProjectAssetPath(cleaned);
     if (!path) {
       ignored += 1;
       continue;
     }
-    documents.set(path, entry.text);
+    if (entry.data !== undefined) {
+      if (normalizeProjectAssetPath(path) === path) assets.set(path, entry.data);
+      else ignored += 1;
+    } else if (normalizeProjectAssetPath(path) === path) {
+      ignored += 1;
+    } else {
+      documents.set(path, entry.text ?? '');
+    }
   }
 
   if (ignored > 0) {
-    warnings.push(`${ignored} file(s) outside docs/ or without a supported document extension were skipped.`);
+    warnings.push(`${ignored} file(s) outside docs/ or without a supported file extension were skipped.`);
   }
 
   if (metadataText === undefined) {
@@ -204,7 +237,10 @@ export function parseProject(
   let invalidListed = 0;
   if (Array.isArray(raw.files)) {
     for (const item of raw.files) {
-      const path = isRecord(item) && typeof item.path === 'string' ? normalizeProjectPath(item.path) : null;
+      const path =
+        isRecord(item) && typeof item.path === 'string'
+          ? normalizeProjectPath(item.path) ?? normalizeProjectAssetPath(item.path)
+          : null;
       if (path) listed.push(path);
       else invalidListed += 1;
     }
@@ -216,33 +252,62 @@ export function parseProject(
   const orderedPaths =
     listed.length > 0
       ? listed
-      : [...documents.keys()].sort((a, b) => a.localeCompare(b));
+      : [...documents.keys(), ...assets.keys()].sort((a, b) => a.localeCompare(b));
   if (options.includeUnlisted) {
-    orderedPaths.push(...[...documents.keys()].filter(path => !orderedPaths.includes(path)));
+    orderedPaths.push(
+      ...[...documents.keys(), ...assets.keys()].filter(path => !orderedPaths.includes(path))
+    );
   }
 
   const files: DocumentFile[] = [];
   const accepted = new Set<string>();
+  let documentCount = 0;
+  let assetCount = 0;
   for (const path of orderedPaths) {
     if (accepted.has(path)) continue;
+    const isAsset = assets.has(path);
     const text = documents.get(path);
-    if (text === undefined) {
+    const data = assets.get(path);
+    if (!isAsset && text === undefined) {
       warnings.push(`${path} is listed in project.json but missing from the folder.`);
       continue;
     }
-    if (byteLength(text) > MAX_FILE_BYTES) {
+    if (isAsset && data === undefined) {
+      warnings.push(`${path} is listed in project.json but missing from the folder.`);
+      continue;
+    }
+    const size = isAsset ? data!.byteLength : byteLength(text!);
+    if (size > MAX_FILE_BYTES) {
       warnings.push(`${path} is larger than 5 MB and was skipped.`);
       continue;
     }
-    if (files.length >= MAX_PROJECT_FILES) {
-      warnings.push(`Only the first ${MAX_PROJECT_FILES} files were imported.`);
+    if (isAsset ? assetCount >= MAX_PROJECT_ASSETS : documentCount >= MAX_PROJECT_FILES) {
+      warnings.push(
+        isAsset
+          ? `Only the first ${MAX_PROJECT_ASSETS} images were imported.`
+          : `Only the first ${MAX_PROJECT_FILES} files were imported.`
+      );
       break;
     }
     accepted.add(path);
-    files.push({ path, name: path.slice(path.lastIndexOf('/') + 1), content: text });
+    if (isAsset) {
+      assetCount += 1;
+      const mime = imageMimeForPath(path);
+      if (mime) {
+        files.push({
+          path,
+          name: path.slice(path.lastIndexOf('/') + 1),
+          content: '',
+          image: { mime, data: bytesToBase64(data!) },
+        });
+      }
+    } else {
+      documentCount += 1;
+      files.push({ path, name: path.slice(path.lastIndexOf('/') + 1), content: text! });
+    }
   }
 
-  if (files.length === 0 && !options.allowEmpty) {
+  if (documentCount === 0 && !options.allowEmpty) {
     throw new ProjectImportError('The project contains no supported documents under docs/.');
   }
 
@@ -269,7 +334,7 @@ export function planFileMerge(existing: DocumentFile[], incoming: DocumentFile[]
   for (const file of incoming) {
     let path = file.path;
     if (taken.has(path)) {
-      const extension = path.match(/\.(md|markdown|txt)$/i)?.[0] ?? '';
+      const extension = path.match(/\.(md|markdown|txt|png|jpe?g|gif|webp|svg)$/i)?.[0] ?? '';
       const base = path.slice(0, path.length - extension.length);
       let counter = 2;
       while (taken.has(`${base}-${counter}${extension}`)) counter += 1;

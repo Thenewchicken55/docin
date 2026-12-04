@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DocumentFile } from '../types/workspace';
 import { starterFiles } from '../lib/files/workspace';
-import { isMarkdownPath, normalizeProjectPath, planFileMerge, PROJECT_FILES_PREFIX, stripRelativePrefix, type MergeResult, type ProjectSettings } from '../lib/project/format';
+import { isMarkdownPath, MAX_FILE_BYTES, normalizeProjectPath, planFileMerge, PROJECT_FILES_PREFIX, stripRelativePrefix, type MergeResult, type ProjectSettings } from '../lib/project/format';
+import { allocateImagePath, imageMimeForPath, isImagePath, normalizeAssetPath, type PickedImage } from '../lib/images/assets';
+import { rewriteImagePathsForMovedDocument, rewriteImageReferences } from '../lib/images/references';
 import { createSafeStorage, PERSIST_KEY } from '../lib/persistence/storage';
 import {
   WORKSPACE_SCHEMA_VERSION,
@@ -38,6 +40,7 @@ export interface WorkspaceState {
   setSelectedPath: (path: string | null) => void;
   setProjectName: (name: string) => void;
   addFile: (name: string) => FileMutationResult;
+  addImageAsset: (image: PickedImage) => { ok: true; path: string } | { ok: false; error: string };
   renameFile: (oldPath: string, newName: string) => FileMutationResult;
   deleteFile: (path: string) => void;
   updateFileContent: (path: string, content: string) => void;
@@ -97,9 +100,22 @@ function resolveFilePath(name: string, directory = 'docs'): string | null {
   );
 }
 
+function resolveAssetPath(name: string, directory = 'docs'): string | null {
+  const cleaned = stripRelativePrefix(name.trim());
+  if (cleaned.startsWith('/') || /^[a-zA-Z]:/.test(cleaned)) return null;
+  return normalizeAssetPath(
+    cleaned.startsWith(PROJECT_FILES_PREFIX) ? cleaned : `${directory}/${cleaned}`
+  );
+}
+
 const invalidFileName: FileMutationResult = {
   ok: false,
   error: 'Enter a relative path under docs/ ending in .md, .markdown or .txt, without empty, "." or ".." segments.',
+};
+
+const invalidAssetName: FileMutationResult = {
+  ok: false,
+  error: 'Enter a relative path under docs/ ending in a supported image extension (.png, .jpg, .jpeg, .gif, .webp, .svg), without empty, "." or ".." segments.',
 };
 
 export const useWorkspaceStore = create<WorkspaceState>()(
@@ -132,31 +148,83 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         return { ok: true };
       },
 
+      addImageAsset: (image) => {
+        if (image.size > MAX_FILE_BYTES) {
+          return { ok: false, error: `Images are limited to ${MAX_FILE_BYTES / 1_000_000} MB.` };
+        }
+        const path = allocateImagePath(image.name, get().files);
+        const mime = path ? imageMimeForPath(path) : null;
+        if (!path || !mime || mime !== image.mime) {
+          return { ok: false, error: 'Unsupported image type. Use .png, .jpg, .jpeg, .gif, .webp or .svg.' };
+        }
+        if (get().files.some(f => f.path === path)) {
+          return { ok: false, error: `An image already exists at "${path}". Choose a different name.` };
+        }
+        const newFile: DocumentFile = {
+          path,
+          name: path.slice(path.lastIndexOf('/') + 1),
+          content: '',
+          image: { mime, data: image.data },
+        };
+        set(state => ({
+          files: [...state.files, newFile],
+          fileIds: { ...state.fileIds, [path]: ++nextFileId },
+          dirtyPaths: [...state.dirtyPaths, path],
+          isDirty: true,
+        }));
+        return { ok: true, path };
+      },
+
       renameFile: (oldPath, newName) => {
         const files = get().files;
-        if (!files.some(f => f.path === oldPath)) {
+        const moving = files.find(f => f.path === oldPath);
+        if (!moving) {
           return { ok: false, error: 'This file no longer exists. Close this dialog and select another file.' };
         }
-        const newPath = resolveFilePath(newName, oldPath.slice(0, oldPath.lastIndexOf('/')));
-        if (!newPath) return invalidFileName;
+        const directory = oldPath.slice(0, oldPath.lastIndexOf('/'));
+        const isImage = moving.image !== undefined || isImagePath(oldPath);
+        const newPath = isImage
+          ? resolveAssetPath(newName, directory)
+          : resolveFilePath(newName, directory);
+        if (!newPath) return isImage ? invalidAssetName : invalidFileName;
         if (newPath === oldPath) return { ok: true };
         if (files.some(f => f.path === newPath)) {
           return { ok: false, error: `A file already exists at "${newPath}". Choose a different name.` };
         }
+
+        const contentUpdates = new Map<string, string>();
+        if (isImage) {
+          for (const [documentPath, content] of rewriteImageReferences(files, oldPath, newPath)) {
+            contentUpdates.set(documentPath, content);
+          }
+        } else if (directory !== newPath.slice(0, newPath.lastIndexOf('/'))) {
+          const imagePaths = new Set(files.filter(f => f.image).map(f => f.path));
+          const rewritten = rewriteImagePathsForMovedDocument(moving.content, oldPath, newPath, imagePaths);
+          if (rewritten !== moving.content) contentUpdates.set(newPath, rewritten);
+        }
+
         set(state => {
           const { [oldPath]: id, ...fileIds } = state.fileIds;
           const { [oldPath]: savedAt, ...savedAtByPath } = state.savedAtByPath;
+          const touched = [...contentUpdates.keys()].filter(path => path !== newPath);
           return {
-            files: state.files.map(f =>
-              f.path === oldPath
-                ? { ...f, path: newPath, name: newPath.slice(newPath.lastIndexOf('/') + 1) }
-                : f
-            ),
+            files: state.files.map(f => {
+              if (f.path === oldPath) {
+                return {
+                  ...f,
+                  path: newPath,
+                  name: newPath.slice(newPath.lastIndexOf('/') + 1),
+                  content: contentUpdates.get(newPath) ?? f.content,
+                };
+              }
+              const updated = contentUpdates.get(f.path);
+              return updated === undefined ? f : { ...f, content: updated };
+            }),
             fileIds: { ...fileIds, [newPath]: id ?? ++nextFileId },
             savedAtByPath: savedAt ? { ...savedAtByPath, [newPath]: savedAt } : savedAtByPath,
             selectedPath: state.selectedPath === oldPath ? newPath : state.selectedPath,
             compositionPaths: state.compositionPaths.map(path => path === oldPath ? newPath : path).filter(isMarkdownPath),
-            dirtyPaths: [...state.dirtyPaths.filter(path => path !== oldPath), newPath],
+            dirtyPaths: [...new Set([...state.dirtyPaths.filter(path => path !== oldPath), newPath, ...touched])],
             pendingDeletions: [...new Set([...state.pendingDeletions, oldPath])],
             isDirty: true,
           };
@@ -260,10 +328,17 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         };
       }),
       acknowledgeSaved: (savedFiles) => set(state => {
-        const saved = new Map(savedFiles.map(file => [file.path, file.content]));
-        const dirtyPaths = state.dirtyPaths.filter(path =>
-          state.files.find(file => file.path === path)?.content !== saved.get(path)
-        );
+        const saved = new Map(savedFiles.map(file => [file.path, file]));
+        const unchanged = (file: DocumentFile) => {
+          const snapshot = saved.get(file.path);
+          return snapshot !== undefined
+            && snapshot.content === file.content
+            && (snapshot.image?.data ?? null) === (file.image?.data ?? null);
+        };
+        const dirtyPaths = state.dirtyPaths.filter(path => {
+          const file = state.files.find(f => f.path === path);
+          return file !== undefined && !unchanged(file);
+        });
         const pendingDeletions = state.pendingDeletions.filter(path => saved.has(path));
         const now = Date.now();
         return {
@@ -274,7 +349,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           savedAtByPath: {
             ...state.savedAtByPath,
             ...Object.fromEntries(savedFiles
-              .filter(file => state.files.some(current => current.path === file.path && current.content === file.content))
+              .filter(file => state.files.some(current => current.path === file.path && unchanged(current)))
               .map(file => [file.path, now])),
           },
         };

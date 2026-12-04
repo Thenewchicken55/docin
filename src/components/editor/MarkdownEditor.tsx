@@ -14,6 +14,8 @@ import { attachEditorCommands, detachEditorCommands, refreshEditorHistory } from
 import { searchFeedback } from '../../lib/editor/searchFeedback';
 import { codeMirrorShortcut, shortcutLabel } from '../../lib/shortcuts';
 import { isMarkdownPath } from '../../lib/project/format';
+import { imageDataUri, resolveProjectImagePath } from '../../lib/images/assets';
+import { carriesFiles, insertImageFiles } from '../../lib/editor/mediaInsert';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
 import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
@@ -89,6 +91,20 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
   const identity = path === undefined ? undefined : fileIds[path] ?? path;
   const content = file?.content ?? '';
   const markdownDocument = path !== undefined && isMarkdownPath(path);
+  const imagePaths = useMemo(
+    () => new Set(files.filter(f => f.image).map(f => f.path)),
+    [files]
+  );
+  const resolveImage = useCallback(
+    (src: string): string | null => {
+      if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(src)) return src;
+      const projectPath = path ? resolveProjectImagePath(src, path, imagePaths) : null;
+      if (!projectPath) return src;
+      const asset = files.find(f => f.path === projectPath);
+      return asset?.image ? imageDataUri(asset) : null;
+    },
+    [files, imagePaths, path]
+  );
   const visibleMode = markdownDocument ? editorMode : 'edit';
   const settings = useMemo(
     () => [
@@ -97,6 +113,15 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
       EditorView.updateListener.of(update => {
         if (update.docChanged && path) updateFileContent(path, update.state.doc.toString());
         refreshEditorHistory(update.view);
+      }),
+      EditorView.domEventHandlers({
+        paste: (event, view) => insertImageFiles(event.clipboardData, view, path),
+        drop: (event, view) => {
+          if (insertImageFiles(event.dataTransfer, view, path)) event.preventDefault();
+        },
+        dragover: (event) => {
+          if (carriesFiles(event.dataTransfer)) event.preventDefault();
+        },
       }),
     ],
     [fontSize, showLineNumbers, wordWrap, resolvedTheme, path, markdownDocument, updateFileContent]
@@ -179,6 +204,34 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
     );
   }
 
+  if (file.image) {
+    const uri = imageDataUri(file);
+    const size = Math.round((file.image.data.length * 3) / 4);
+    return (
+      <div className="editor-card ide-editor">
+        <div className="editor-toolbar">
+          <span>Image asset</span>
+        </div>
+        <div className="editor-split mode-edit">
+          <div className="editor-panel">
+            <div className="image-asset-preview">
+              {uri && <img src={uri} alt={file.name} />}
+              <dl className="image-asset-meta">
+                <dt>File</dt><dd>{file.path}</dd>
+                <dt>Type</dt><dd>{file.image.mime}</dd>
+                <dt>Size</dt><dd>{size >= 1_000_000 ? `${(size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1000))} KB`}</dd>
+              </dl>
+            </div>
+          </div>
+        </div>
+        <div className="editor-footer">
+          <span className="editor-file-info">{file.name}</span>
+          <span className="editor-stat">{file.image.mime}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="editor-card ide-editor">
       <div className="editor-toolbar">
@@ -216,7 +269,7 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
         {(visibleMode === 'preview' || visibleMode === 'split') && (
           <div className="editor-panel editor-preview-panel">
             <Suspense fallback={<p role="status">Loading preview...</p>}>
-              <MarkdownPreview content={content} className="preview-content" onNavigate={onNavigate} />
+              <MarkdownPreview content={content} className="preview-content" onNavigate={onNavigate} resolveImage={resolveImage} />
             </Suspense>
           </div>
         )}

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactElement, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type ReactElement, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { parseHeadings } from '../../lib/markdown/headingParser';
 import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
@@ -17,6 +17,8 @@ import {
   isSafeImageSource,
   renderImageEntry,
 } from '../../lib/images/imageSupport';
+import { readImageFile, relativeAssetHref } from '../../lib/images/assets';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 
 type ReferencePickerDialogProps = {
   kind: 'heading' | 'figure';
@@ -115,6 +117,7 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open:
 
 type ImageEntryDialogProps = {
   markdown: string;
+  currentPath?: string;
   trigger?: ReactElement;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -122,7 +125,7 @@ type ImageEntryDialogProps = {
   onInsert: (value: string) => void;
 };
 
-export function ImageEntryDialog({ markdown, trigger, onInsert, open: controlledOpen, onOpenChange, onCloseAutoFocus }: ImageEntryDialogProps) {
+export function ImageEntryDialog({ markdown, currentPath, trigger, onInsert, open: controlledOpen, onOpenChange, onCloseAutoFocus }: ImageEntryDialogProps) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
   const [src, setSrc] = useState('');
@@ -130,9 +133,11 @@ export function ImageEntryDialog({ markdown, trigger, onInsert, open: controlled
   const [caption, setCaption] = useState('');
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'src' | 'alt' | 'caption' | null>(null);
+  const [uploading, setUploading] = useState(false);
   const srcRef = useRef<HTMLInputElement>(null);
   const altRef = useRef<HTMLInputElement>(null);
   const captionRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -144,6 +149,29 @@ export function ImageEntryDialog({ markdown, trigger, onInsert, open: controlled
       setCaption('');
       setError('');
       setInvalidField(null);
+      setUploading(false);
+    }
+  };
+
+  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    try {
+      const image = await readImageFile(file);
+      const result = useWorkspaceStore.getState().addImageAsset(image);
+      if (!result.ok) throw new Error(result.error);
+      setSrc(currentPath ? relativeAssetHref(currentPath, result.path) : result.path);
+      if (!alt.trim()) setAlt(file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' '));
+      setInvalidField(null);
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'The image could not be added to the project.');
+      setInvalidField('src');
+      srcRef.current?.focus();
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -180,9 +208,27 @@ export function ImageEntryDialog({ markdown, trigger, onInsert, open: controlled
         <Dialog.Content className="dialog-content" onCloseAutoFocus={onCloseAutoFocus}>
           <Dialog.Title>Insert figure</Dialog.Title>
           <Dialog.Description>
-            Add an image source, descriptive alternative text, and a figure caption.
+            Upload an image into the project, or enter an image URL or project path, plus descriptive alternative text and a figure caption.
           </Dialog.Description>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".png,.jpg,.jpeg,.gif,.webp,.svg,image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+            className="visually-hidden"
+            aria-label="Upload image"
+            onChange={handleUpload}
+          />
           <form onSubmit={handleSubmit} noValidate>
+            <div className="dialog-actions" style={{ justifyContent: 'flex-start', marginBottom: 8 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+              >
+                {uploading ? 'Adding image…' : 'Upload image…'}
+              </button>
+            </div>
             <label className="dialog-label" htmlFor={`${id}-src`}>Image source</label>
             <input
               ref={srcRef}

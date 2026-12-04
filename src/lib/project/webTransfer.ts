@@ -8,13 +8,15 @@ import {
   PROJECT_METADATA_FILE,
   ProjectImportError,
   isProjectEntryPath,
+  normalizeProjectAssetPath,
   normalizeProjectPath,
   stripRelativePrefix,
   type ProjectFileEntry,
 } from './format';
+import { IMAGE_EXTENSIONS } from '../images/assets';
 
 export type WritableLike = {
-  write: (data: string) => Promise<void>;
+  write: (data: string | Uint8Array) => Promise<void>;
   close: () => Promise<void>;
   abort?: () => Promise<void>;
 };
@@ -78,7 +80,11 @@ export async function readProjectDirectory(): Promise<ProjectFileEntry[] | null>
         if (file.size > limit) throw new ProjectImportError(`${path} exceeds the ${limit / 1_000_000} MB file limit.`);
         total += file.size;
         if (total > MAX_PROJECT_BYTES) throw new ProjectImportError('The project is larger than the 25 MB import limit.');
-        entries.push({ path, text: await file.text() });
+        if (normalizeProjectAssetPath(path)) {
+          entries.push({ path, data: new Uint8Array(await file.arrayBuffer()) });
+        } else {
+          entries.push({ path, text: await file.text() });
+        }
       }
     }
   };
@@ -101,9 +107,9 @@ export function projectEntriesToZip(entries: ProjectFileEntry[]): Blob {
     const path =
       stripRelativePrefix(entry.path) === PROJECT_METADATA_FILE
         ? PROJECT_METADATA_FILE
-        : normalizeProjectPath(entry.path);
+        : normalizeProjectPath(entry.path) ?? normalizeProjectAssetPath(entry.path);
     if (!path) continue;
-    zipEntries[path] = strToU8(entry.text);
+    zipEntries[path] = entry.data ?? strToU8(entry.text ?? '');
   }
   return new Blob([zipSync(zipEntries, { level: 6 })], { type: 'application/zip' });
 }
@@ -159,7 +165,12 @@ export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {
 
   const paths = Object.keys(unzipped);
   const strip = archivePathNormalizer(paths);
-  return paths.map((path) => ({ path: strip(path), text: strFromU8(unzipped[path]) }));
+  return paths.map((path) => {
+    const normalized = strip(path);
+    return normalizeProjectAssetPath(normalized)
+      ? { path: normalized, data: unzipped[path] }
+      : { path: normalized, text: strFromU8(unzipped[path]) };
+  });
 }
 
 export async function readProjectFolder(files: FileList | File[]): Promise<ProjectFileEntry[]> {
@@ -180,7 +191,11 @@ export async function readProjectFolder(files: FileList | File[]): Promise<Proje
     if (expandedBytes > MAX_PROJECT_BYTES) {
       throw new ProjectImportError('The project is larger than the 25 MB import limit.');
     }
-    entries.push({ path, text: await file.text() });
+    if (normalizeProjectAssetPath(path)) {
+      entries.push({ path, data: new Uint8Array(await file.arrayBuffer()) });
+    } else {
+      entries.push({ path, text: await file.text() });
+    }
   }
   return entries;
 }
@@ -191,7 +206,9 @@ export function entriesFromFolder(files: FileList | File[]): Promise<ProjectFile
 }
 
 function hasProjectExtension(path: string): boolean {
-  return /\.(md|markdown|txt|json)$/i.test(stripRelativePrefix(path));
+  return new RegExp(`\\.(${['md', 'markdown', 'txt', 'json', ...IMAGE_EXTENSIONS].join('|')})$`, 'i').test(
+    stripRelativePrefix(path)
+  );
 }
 
 /**

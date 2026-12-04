@@ -1,5 +1,6 @@
 import type { DocumentFile } from '../../types/workspace';
-import { isMarkdownPath } from '../project/format';
+import { isMarkdownPath, MAX_FILE_BYTES } from '../project/format';
+import { IMAGE_MIME_BY_EXTENSION, imageMimeForPath, isImagePath } from '../images/assets';
 
 /**
  * Version 3 preserves per-file dirty/save status for browser and native recovery.
@@ -46,6 +47,21 @@ function isEditorMode(value: unknown): value is EditorMode {
   return typeof value === 'string' && (EDITOR_MODES as readonly string[]).includes(value);
 }
 
+function normalizeImage(value: unknown, path: string): DocumentFile['image'] | undefined {
+  if (!isRecord(value)) return undefined;
+  const mime = typeof value.mime === 'string' ? value.mime : imageMimeForPath(path);
+  const expected = imageMimeForPath(path);
+  const data = typeof value.data === 'string' ? value.data : '';
+  if (!mime || mime !== expected || !Object.values(IMAGE_MIME_BY_EXTENSION).includes(mime)) return undefined;
+  if (!mime || !data || data.length > Math.ceil(MAX_FILE_BYTES / 3) * 4) return undefined;
+  try {
+    atob(data);
+  } catch {
+    return undefined;
+  }
+  return { mime, data };
+}
+
 function normalizeFiles(value: unknown): DocumentFile[] | undefined {
   if (!Array.isArray(value)) return undefined;
 
@@ -57,11 +73,18 @@ function normalizeFiles(value: unknown): DocumentFile[] | undefined {
     const path = entry.path.trim();
     if (!path || seen.has(path)) continue;
     const rawName = typeof entry.name === 'string' ? entry.name.trim() : '';
-    files.push({
+    const file: DocumentFile = {
       path,
       name: rawName || path.split('/').pop() || path,
       content: typeof entry.content === 'string' ? entry.content : '',
-    });
+    };
+    if (isImagePath(path)) {
+      const image = normalizeImage(entry.image, path);
+      if (!image) continue;
+      file.image = image;
+      file.content = '';
+    }
+    files.push(file);
     seen.add(path);
   }
 

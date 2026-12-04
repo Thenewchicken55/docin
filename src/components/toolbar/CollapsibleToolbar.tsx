@@ -195,7 +195,7 @@ export function CollapsibleToolbar({ onInsert, markdown = '', index, currentPath
         />
       ))}
       <ImageEntryDialog
-        markdown={markdown} onInsert={insertFromDialog}
+        markdown={markdown} currentPath={currentPath} onInsert={insertFromDialog}
         open={dialog === 'image'} onOpenChange={open => setDialog(open ? 'image' : null)}
         onCloseAutoFocus={restoreDialogFocus}
       />

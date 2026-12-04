@@ -90,8 +90,10 @@ Unit tests (pure functions):
 | `src/lib/refs/headingReferences.test.ts` | reference factory and rendering |
 | `src/lib/refs/figureReferences.test.ts` | figure reference factory and rendering |
 | `src/lib/images/imageSupport.test.ts` | figure entries and Markdown output |
+| `src/lib/images/assets.test.ts` | image path/mime rules, upload allocation, src resolution, data URIs |
+| `src/lib/images/references.test.ts` | image reference index, rename/delete rewrites, moved-document src recompute |
 | `src/features/markdown/snippets.test.ts` | every snippet type |
-| `src/lib/project/format.test.ts` | project serialize/parse round-trip, path validation, bad JSON, schema version, merge collisions |
+| `src/lib/project/format.test.ts` | project serialize/parse round-trip (text + binary image entries), path validation, bad JSON, schema version, merge collisions |
 | `scripts/check-release.test.ts` | matching release versions, mismatched manifests, invalid/missing tags and working-directory independence |
 
 Store:
@@ -153,6 +155,7 @@ keep K28 open until a separately approved installed-user migration is validated.
 | `e2e/responsive.spec.ts` | tablet touch targets, long filenames, visible keyboard actions, bounded 4K panes, resizing, favicon |
 | `e2e/offline.spec.ts` | real offline reload, persisted drafts, deferred updates, multi-tab refusal, failed-storage activation guard |
 | `e2e/authoring.spec.ts` | real heading/figure choices, figure validation and anchors, dialog cancel paths |
+| `e2e/images.spec.ts` | image upload/embed/preview/export bytes, bundled-image zip import |
 | `e2e/editor-state.spec.ts` | independent undo and actual scroll restoration across file switches |
 | `e2e/menus.spec.ts` | outside/Escape dismissal, platform shortcuts, focus handoff and working Help |
 | `e2e/markdown-preview.spec.ts` | highlighted code, typed callout labels, Mermaid flow/sequence diagrams under production CSP |

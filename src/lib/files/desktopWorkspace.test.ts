@@ -86,7 +86,7 @@ describe('browser workspace coordinator', () => {
   });
 
   it('serializes only project settings, never duplicated workspace contents or runtime fields', () => {
-    const metadata = JSON.parse(projectEntries().find(entry => entry.path === 'project.json')!.text);
+    const metadata = JSON.parse(projectEntries().find(entry => entry.path === 'project.json')!.text!);
     expect(Object.keys(metadata.settings).sort()).toEqual(
       ['autoSave', 'editorMode', 'fontSize', 'showLineNumbers', 'theme', 'wordWrap'],
     );

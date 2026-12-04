@@ -323,3 +323,72 @@ describe('workspaceStore', () => {
     expect(state.fontSize).toBe(14);
   });
 });
+
+describe('image assets', () => {
+  const png = { name: 'shot.png', mime: 'image/png', data: 'aGk=', size: 2 };
+
+  it('adds an image under docs/images without selecting it for editing', () => {
+    const result = useWorkspaceStore.getState().addImageAsset(png);
+    expect(result).toEqual({ ok: true, path: 'docs/images/shot.png' });
+    const file = useWorkspaceStore.getState().files.find(f => f.path === 'docs/images/shot.png');
+    expect(file?.image).toEqual({ mime: 'image/png', data: 'aGk=' });
+    expect(file?.content).toBe('');
+    expect(useWorkspaceStore.getState().compositionPaths).not.toContain('docs/images/shot.png');
+    expect(useWorkspaceStore.getState().isDirty).toBe(true);
+  });
+
+  it('dedupes upload names and rejects unsupported types', () => {
+    useWorkspaceStore.getState().addImageAsset(png);
+    expect(useWorkspaceStore.getState().addImageAsset(png)).toEqual({ ok: true, path: 'docs/images/shot-2.png' });
+    expect(useWorkspaceStore.getState().addImageAsset({ name: 'x.bmp', mime: 'image/bmp', data: 'eA==', size: 1 }).ok).toBe(false);
+  });
+
+  it('rewrites markdown references when an image is renamed', () => {
+    const state = useWorkspaceStore.getState();
+    state.replaceWorkspace([
+      { path: 'docs/intro.md', name: 'intro.md', content: '![A](images/a.png)\n\n![B](https://x.test/b.png)' },
+      { path: 'docs/images/a.png', name: 'a.png', content: '', image: { mime: 'image/png', data: 'aGk=' } },
+    ], 'docs/intro.md');
+    expect(state.renameFile('docs/images/a.png', 'renamed.png')).toEqual({ ok: true });
+    const intro = useWorkspaceStore.getState().files.find(f => f.path === 'docs/intro.md');
+    expect(intro?.content).toBe('![A](images/renamed.png)\n\n![B](https://x.test/b.png)');
+    expect(useWorkspaceStore.getState().files.some(f => f.path === 'docs/images/renamed.png')).toBe(true);
+  });
+
+  it('fixes relative image sources when a document moves directories', () => {
+    const state = useWorkspaceStore.getState();
+    state.replaceWorkspace([
+      { path: 'docs/guide/intro.md', name: 'intro.md', content: '![A](images/a.png)' },
+      { path: 'docs/guide/images/a.png', name: 'a.png', content: '', image: { mime: 'image/png', data: 'aGk=' } },
+    ], 'docs/guide/intro.md');
+    expect(state.renameFile('docs/guide/intro.md', 'renamed/intro.md')).toEqual({ ok: true });
+    // Deeper-directory rename keeps pointing at the same asset.
+    expect(useWorkspaceStore.getState().files.find(f => f.path === 'docs/guide/renamed/intro.md')?.content).toBe('![A](../images/a.png)');
+
+    expect(useWorkspaceStore.getState().renameFile('docs/guide/renamed/intro.md', 'docs/intro.md')).toEqual({ ok: true });
+    const moved = useWorkspaceStore.getState().files.find(f => f.path === 'docs/intro.md');
+    expect(moved?.content).toBe('![A](guide/images/a.png)');
+  });
+
+  it('does not mark an unchanged image as dirty after acknowledgeSaved', () => {
+    const state = useWorkspaceStore.getState();
+    state.replaceWorkspace([
+      { path: 'docs/images/a.png', name: 'a.png', content: '', image: { mime: 'image/png', data: 'aGk=' } },
+      { path: 'docs/intro.md', name: 'intro.md', content: '# Hi' },
+    ], 'docs/intro.md');
+    const snapshot = useWorkspaceStore.getState().files;
+    useWorkspaceStore.getState().acknowledgeSaved(snapshot);
+    expect(useWorkspaceStore.getState().isDirty).toBe(false);
+
+    useWorkspaceStore.getState().addImageAsset(png);
+    const during = useWorkspaceStore.getState().files;
+    // Simulate the image bytes changing after the save snapshot was taken.
+    useWorkspaceStore.setState(state => ({
+      files: state.files.map(f => f.path === 'docs/images/shot.png'
+        ? { ...f, image: { mime: 'image/png', data: 'aGk2' } }
+        : f),
+    }));
+    useWorkspaceStore.getState().acknowledgeSaved(during);
+    expect(useWorkspaceStore.getState().dirtyPaths).toContain('docs/images/shot.png');
+  });
+});

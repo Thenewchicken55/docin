@@ -20,7 +20,7 @@ index.html                  Vite entry
 src/main.tsx                React root
 src/App.tsx                 app shell: menubar, panes, status bar, dialogs
 src/store/workspaceStore.ts Zustand store + localStorage persistence
-src/types/workspace.ts      DocumentFile (path, name, content)
+src/types/workspace.ts      DocumentFile (path, name, content, optional image payload)
 
 src/components/
   MenuBar.tsx               File/Edit/View/Insert/Help actions
@@ -51,6 +51,9 @@ src/lib/
   linting/referenceParser.ts [@sec:] / [@fig:] extraction and linting
   refs/                     heading/figure reference factory + render helpers
   images/imageSupport.ts    figure entry + Markdown rendering
+  images/assets.ts          image path/mime rules, src resolution, upload-to-store helpers
+  images/references.ts      find/rewrite Markdown image destinations on rename/delete/move
+  editor/mediaInsert.ts     paste/drop image insertion into the editor
   workspace/composition.ts  joins selected Markdown bodies and rebases document links
   project/format.ts         project.json schema, serialize/parse, path validation, merge
   project/webTransfer.ts    zip + File System Access folder transport (browser)
@@ -77,10 +80,13 @@ CodeMirror doc change
   → subscribed components re-render (StatusBar counts, preview, outline, lint)
 ```
 
-`DocumentFile` is `{ path, name, content }`. Paths are logical (`docs/intro.md`); they are not
+`DocumentFile` is `{ path, name, content, image? }`. `content` holds Markdown/plain text;
+`image` (`{ mime, data }`, base64) marks a binary asset such as `docs/images/shot.png`.
+Paths are logical (`docs/intro.md`); they are not
 validated against the filesystem and need not exist on disk. Manual creation and rename
 use the project format's normalized, case-preserving path rules and reject duplicate paths.
-Names must end in `.md`, `.markdown` or `.txt`. Creation is relative to `docs/`; renaming
+Names must end in `.md`, `.markdown` or `.txt`; image assets use `.png`, `.jpg`, `.jpeg`,
+`.gif`, `.webp` or `.svg`. Creation is relative to `docs/`; renaming
 is relative to the file's current folder unless an explicit `docs/` path is supplied.
 Both actions return `{ ok: true }` or `{ ok: false, error }`; callers keep their dialog open
 and display the error without changing the workspace. Project merges still suffix collisions.
@@ -98,6 +104,26 @@ the full target path with Cancel focused initially. The request captures the fil
 and workspace revision, not the current selection: changing selection cannot redirect the
 delete, and modifying/removing that file or replacing the workspace dismisses an obsolete
 confirmation. Focus returns to the invoker, or the editor if that control was removed.
+
+### Local images
+
+Screenshots and other raster/vector images live as real binary files under `docs/` (typically
+`docs/images/`). `DocumentFile.image` carries `{ mime, data }` where `data` is base64 in
+memory; project serialization (`serializeProject`/`parseProject`), zip/folder web transfer,
+and the native Tauri session all treat image entries as binary payloads rather than text.
+Uploads enter through the Insert Figure dialog, or paste/drop in the editor
+(`src/lib/editor/mediaInsert.ts`), which allocates a unique path under `docs/images/` and
+inserts `![alt](relative/path.png)` into the Markdown.
+
+`resolveProjectImagePath` maps a Markdown `src` to a workspace path by trying the
+document-relative candidate first, then the `docs/` root candidate, and only when the target
+exists as an image asset — external URLs and missing files are left alone. The preview
+`img` override renders resolved assets as data URIs and missing ones as an explicit
+"Image not found" placeholder. Renaming or deleting an image rewrites every Markdown
+destination that resolves to it (`rewriteImageReferences`), and moving a document across
+directories recomputes its relative `src`s (`rewriteImagePathsForMovedDocument`). Image
+files are excluded from composition selection, and deleting one warns about referencing
+documents.
 
 ### Editing and saving
 
