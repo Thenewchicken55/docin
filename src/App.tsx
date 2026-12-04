@@ -381,6 +381,7 @@ function Workspace() {
                 Save all project files to a folder before continuing, discard these changes, or cancel.
                 A ZIP download keeps this dialog open until you explicitly discard or save to a folder.
               </Dialog.Description>
+              {ioError && <p className="project-error" role="alert">{ioError}</p>}
               <div className="dialog-actions">
                 <Dialog.Close asChild><button className="secondary-button" autoFocus disabled={ioBusy}>Cancel</button></Dialog.Close>
                 <button className="secondary-button" disabled={ioBusy} onClick={() => {
