@@ -149,8 +149,12 @@ The Linux CI and release jobs prefetch the official asset GStreamer plugin using
 `.github/actions/prepare-linux-tools`. The CLI's direct download returned checksum
 mismatches on hosted runners; the GitHub CLI download matches both the release asset
 digest and Tauri CLI 2.13.0's source pin. The action verifies that exact SHA-256 before
-populating Tauri's normal cache, which the CLI verifies again. Never bypass these checks;
-review the pin and cache layout when changing Tauri or adding Linux architectures.
+populating Tauri's normal cache, which the CLI verifies again. The pinned file is an x86_64
+binary, so only the x86_64 legs run that step; an aarch64 build uses the Tauri CLI's own
+architecture-specific download, which the CLI verifies itself. Gating the step on
+`runner.arch` is what keeps the arm64 leg of the release matrix building. Never bypass the
+x86_64 checks; review the pin and cache layout when changing Tauri or adding Linux
+architectures.
 
 ## Optional distribution channels
 

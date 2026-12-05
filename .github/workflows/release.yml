@@ -237,7 +237,9 @@ jobs:
           security find-identity -v -p codesigning "$keychain_path" | grep -F "$APPLE_SIGNING_IDENTITY"
 
       - name: Prepare verified Linux bundling tools
-        if: runner.os == 'Linux'
+        # The pinned plugin is an x86_64 binary; on aarch64 the Tauri CLI fetches and
+        # verifies its own architecture-specific asset.
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: ./.github/actions/prepare-linux-tools
 
       - name: Build Tauri app
