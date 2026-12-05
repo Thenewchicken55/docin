@@ -16,7 +16,7 @@ Start here, then read only the doc that matches your task.
 | [todos.md](./todos.md) | pick up the next piece of work in priority order |
 | [decisions.md](./decisions.md) | understand why a library or approach was chosen |
 | [modernization.md](./modernization.md) | review tooling/library research and the Vite/Vitest migration |
-| [releases.md](./releases.md) | build installers, prepare a draft release, and plan store distribution |
+| [releases.md](./releases.md) | build and publish installers, and plan store distribution |
 
 ## 60-second orientation
 

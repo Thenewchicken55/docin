@@ -1,7 +1,7 @@
 # Desktop identity migration status
 
-Docin's production Tauri identifier remains `com.docin.app`, and the application version
-remains `0.1.1`. The proposed identifier is `io.github.thenewchicken55.docin`. Do not change
+Docin's production Tauri identifier remains `com.docin.app`; releases keep that identifier
+regardless of their version number. The proposed identifier is `io.github.thenewchicken55.docin`. Do not change
 the production identifier or issue an identity bridge release based on these fixture results.
 
 ## What the synthetic matrix verifies

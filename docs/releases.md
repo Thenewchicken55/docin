@@ -50,22 +50,27 @@ With an explicit target, output is under
 
 1. Update `version` together in `package.json`, `src-tauri/tauri.conf.json` and the
    `[package]` section of `src-tauri/Cargo.toml`; refresh and commit both lockfiles as needed.
-2. Run `bun run check:release vX.Y.Z`, then the checks documented in
+2. Run `bun run check` and `bun run check:release vX.Y.Z`, then the checks documented in
    [testing.md](./testing.md). Commit/review the release changes on the intended branch.
 3. When authorized, push that commit and its matching `vX.Y.Z` tag. The tag is the release
    trigger regardless of whether the repository's default branch is called `main` or `master`.
 4. The workflow checks tag/version agreement, runs frontend checks and browser tests, then
    builds all five targets using frozen Bun and locked Cargo dependencies.
 5. Only after every build succeeds, one job downloads the installers, generates
-   `SHA256SUMS.txt`, and creates a **draft** GitHub release with generated release notes.
-   A version containing `-` is flagged as a prerelease. Manual workflow runs never publish.
-6. Smoke-test the downloaded installers on each OS, review notices/signing, and manually
-   publish the draft when ready.
+   `SHA256SUMS.txt`, and publishes the GitHub release with generated release notes, so a tag
+   push makes the installers visible under Releases without a manual step. A version
+   containing `-` is flagged as a prerelease; GitHub only lists a release in the repository
+   sidebar once a full (non-prerelease) one exists, so keep the prerelease flag for
+   genuinely unfinished builds.
+6. Download and smoke-test the published installers on each OS and review the
+   notices/signing text. If an installer is broken, fix forward with the next patch version
+   and mark or delete the bad release; never reuse a published tag. A signed manual dispatch
+   stays a draft until you publish it.
 
 Only the final release job gets `contents: write`. Builds do not create or mutate releases,
-which avoids matrix races and partial drafts on failed builds. A same-tag rerun will fail
-if a release already exists; explicitly review/delete the old draft before retrying instead
-of overwriting an existing release. Never reuse a published version tag.
+which avoids matrix races and partial releases on failed builds. A same-tag rerun will fail
+if a release already exists; move that release back to a draft or delete it before retrying
+instead of overwriting a published release. Never reuse a published version tag.
 
 Checksums use installer basenames, matching GitHub's flat release downloads. Download the
 assets together and run `sha256sum -c SHA256SUMS.txt` (Linux) or
@@ -79,13 +84,13 @@ default to ad-hoc signing (`signingIdentity: "-"`) to avoid a completely unsigne
 Ad-hoc signing is not notarization or publisher verification; Gatekeeper can still block it.
 
 The `Release` workflow's `workflow_dispatch` input supports `unsigned` (the default) and
-`signed`. Pushes of `v*` tags continue to build unsigned artifacts and create draft releases.
+`signed`. Pushes of `v*` tags continue to build and publish unsigned releases automatically.
 To explicitly build signed Windows and notarized macOS installers, manually run the workflow
 against the intended version tag and choose `signed` (or run
 `gh workflow run release.yml --ref vX.Y.Z -f signing_mode=signed`). Signed mode requires all
 credentials before any platform build starts; if one is missing, preflight fails without
-producing or publishing a partial release. It creates a draft only after every platform
-succeeds. Linux packages remain unsigned in either mode, and neither unsigned nor ad-hoc
+producing or publishing a partial release. A signed dispatch creates a draft only after
+every platform succeeds, so you can review it before it goes public. Linux packages remain unsigned in either mode, and neither unsigned nor ad-hoc
 artifacts should be described as trusted or publisher-verified. Signing also does not
 guarantee Windows SmartScreen reputation.
 

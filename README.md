@@ -42,14 +42,14 @@ Maintainer and agent documentation lives in [`docs/`](./docs/README.md): archite
 
 **Debian/Ubuntu (.deb):**
 ```bash
-sudo dpkg -i Docin_0.1.1_amd64.deb
+sudo dpkg -i Docin_0.1.2_amd64.deb
 sudo apt-get install -f  # resolve dependencies if needed
 ```
 
 **AppImage (compatible Linux distributions, including Arch):**
 ```bash
-chmod +x Docin_0.1.1_amd64.AppImage
-./Docin_0.1.1_amd64.AppImage
+chmod +x Docin_0.1.2_amd64.AppImage
+./Docin_0.1.2_amd64.AppImage
 ```
 
 Choose the x86_64 or aarch64 download for your machine. Linux bundles are built on
@@ -159,7 +159,8 @@ Launches the Tauri desktop app with hot reload. Requires the Rust toolchain and 
 | `bun run test:watch` | Run tests in watch mode |
 | `bun run test:coverage` | Run tests with coverage |
 | `bun run test:e2e` | Run Playwright E2E tests |
-| `bun run check:release v0.1.1` | Verify tag and frontend/native application versions agree |
+| `bun run check` | Run every local gate CI enforces (types, lint, Rust format/check, unit tests) |
+| `bun run check:release v0.1.2` | Verify tag and frontend/native application versions agree |
 
 ## Keyboard Shortcuts
 
@@ -197,11 +198,12 @@ GitHub Actions workflows are configured in `.github/workflows/`:
 - **`ci.yml`** — Runs on push/PR: type-check, lint, tests, web build, Tauri builds for macOS/Windows/Linux
 - **`release.yml`** — Validates a `v*` tag, runs checks and browser tests, then builds
   Windows x64, macOS Intel/Apple Silicon, and Linux x64/ARM64 installers. Only after all
-  builds succeed does it create a draft GitHub release with checksums. Manual runs build
-  downloadable workflow artifacts without creating a release.
+  builds succeed does it publish a GitHub release with checksums, so pushing a tag makes the
+  installers visible without a manual step. Unsigned manual runs build downloadable workflow
+  artifacts without creating a release.
 
-See [release instructions](./docs/releases.md), including signing limitations. The workflow
-does not publish drafts automatically.
+See [release instructions](./docs/releases.md), including signing limitations. Run
+`bun run check` before pushing; it is the same gate CI enforces.
 
 ### Running CI Locally
 

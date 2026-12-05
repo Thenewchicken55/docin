@@ -6,7 +6,7 @@ on:
       release_tag:
         description: Published release to download and validate without rebuilding
         required: true
-        default: v0.1.1
+        default: v0.1.2
         type: string
       ci_run_id:
         description: Optional successful CI run whose current Linux x64 packages should also be tested

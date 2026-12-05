@@ -53,9 +53,9 @@ accessibility bridge. Post-relaunch screenshots use X11 capture because WebKit's
 endpoint can hang after recreating a native session; behavioral and disk assertions still
 run against the real product.
 
-Published `v0.1.1` predates the authoring fixes on master. Do not equate a successful
-migration fixture or production build with testing the actual product, or imply that
-unreleased improvements are already in downloaded installers.
+A published release only contains the authoring work merged when its tag was cut. Do not
+equate a successful migration fixture or production build with testing the actual product,
+or imply that newer changes on master are already in downloaded installers.
 
 ## Configuration
 

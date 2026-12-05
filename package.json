@@ -1,7 +1,7 @@
 {
   "name": "docin",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "packageManager": "bun@1.4.5",
   "engines": {
@@ -20,6 +20,8 @@
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "type-check": "tsc -b",
+    "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check --config tab_spaces=2 && cargo check --manifest-path src-tauri/Cargo.toml --locked",
+    "check": "bun run type-check && bun run lint && bun run check:rust && bun run test",
     "check:release": "node scripts/check-release.mjs",
     "test:native-migration": "node e2e-native/run-scenarios.mjs",
     "test:e2e": "bun run build && playwright test"

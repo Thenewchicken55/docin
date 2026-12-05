@@ -1,6 +1,6 @@
 [package]
 name = "docin"
-version = "0.1.1"
+version = "0.1.2"
 description = "A local-first Markdown documentation IDE"
 authors = ["Docin contributors"]
 license = "MIT"

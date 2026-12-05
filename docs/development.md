@@ -168,6 +168,10 @@ some setups, so the two can hold different document sets.
 
 Both workflows explicitly select Node and Bun using the version files.
 `.github/workflows/release.yml` runs the full five-target matrix on `v*` tags or manual
-dispatch. Only successful tag builds create a **draft** release, with generated notes and
-SHA256 checksums. See [releases.md](./releases.md) for signing, platform details and the
-manual build-only path.
+dispatch. Successful tag builds publish a GitHub release with generated notes and SHA256
+checksums; signed manual dispatches stay drafts. See [releases.md](./releases.md) for
+signing, platform details and the manual build-only path.
+
+`bun run check` runs the same gates locally (type check, ESLint, `cargo fmt --check`,
+`cargo check --locked`, unit tests), so a push does not fail CI over drift a local run
+would have caught. It does not run Playwright, the production build or platform bundles.

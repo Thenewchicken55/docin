@@ -77,8 +77,9 @@ attempted Linux ARM cross-compilation without an ARM native toolchain.
 to 6, Vitest/coverage to 5, and the Tauri crate/API to matching 2.13 minor ranges. Add optional
 mise setup, current Node LTS selection, committed Cargo.lock and locked builds.
 **Consequences:** no UI rewrite or persistence format change. Release jobs build installers
-with explicit targets, including a native Linux ARM runner; only a final job can create a
-draft release after every platform succeeds. Manual dispatch is build-only. Signing,
+with explicit targets, including a native Linux ARM runner; only a final job can publish a
+release after every platform succeeds, and a signed manual dispatch stays a draft. Unsigned
+manual dispatch is build-only. Signing,
 notarization, native workspace access and store publishing remain separate decisions.
 See [modernization.md](./modernization.md) for alternatives/sources and
 [releases.md](./releases.md) for operating instructions.

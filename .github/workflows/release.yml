@@ -278,7 +278,7 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/Docin_*.AppImage
 
   release:
-    name: Create draft GitHub release
+    name: Publish GitHub release
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.signing_mode == 'signed')
     needs: build
     runs-on: ubuntu-latest
@@ -296,12 +296,13 @@ jobs:
           path: installers
           merge-multiple: true
 
-      - name: Create checksums and draft release
+      - name: Create checksums and publish release
         working-directory: installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           find . -type f ! -name SHA256SUMS.txt -print0 | sort -z |
@@ -313,6 +314,11 @@ jobs:
           if [[ "$RELEASE_TAG" == *-* ]]; then
             flags+=(--prerelease)
           fi
+          # A pushed version tag publishes immediately so installers are always visible.
+          # A signed manual dispatch stays a draft for review before it goes public.
+          if [[ "$EVENT_NAME" != 'push' ]]; then
+            flags+=(--draft)
+          fi
           gh release create "$RELEASE_TAG" "${assets[@]}" \
-            --verify-tag --draft --generate-notes \
+            --verify-tag --generate-notes \
             --title "Docin $RELEASE_TAG" "${flags[@]}"
