@@ -20,11 +20,10 @@ Type checking uses `tsc -b`, including separate DOM and service-worker projects 
 globals cannot pollute application/test types. Native NSIS/MSI bundles have been built on
 Windows; macOS/Linux installer trust and upgrade behavior still need platform validation.
 
-Authoring-batch validation: 361 unit/component tests in 39 files, 73 Chromium browser tests,
-eight focused Firefox tests, eight focused WebKit tests and 10 Rust tests pass.
-Unit coverage is 77.22% lines / 73.98% branches overall, including 98.55% editor lines,
-98.9% store lines and 98.78% persistence lines. Browser coverage is additional to those
-unit totals; synthetic native migration results are reported separately.
+Authoring-batch validation baseline (update when counts change): Vitest unit/component suites,
+Playwright browser suites (Chromium + focused Firefox/WebKit), and Rust tests pass locally in CI.
+For current counts, run `bun run test`, `bun run test:e2e`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
+Browser coverage is additional to unit totals; synthetic native migration results are reported separately.
 
 ### Packaged desktop products
 
