@@ -119,4 +119,35 @@ describe('MarkdownPreview typed callouts', () => {
     expect(screen.getByText('ERROR')).toBeInTheDocument();
     expect(callout?.querySelector('p')).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['[!IMPORTANT] Save this key in a secrets manager.', 'important'],
+    ['[! Note] The key is bound to the account that created it.', 'note'],
+    ['[! IMPORTANT]\nThis is a callout block with **emphasis**.', 'important'],
+  ])('renders plain-text callouts with priority formatting: %s', (markdown, type) => {
+    const { container } = render(<MarkdownPreview content={`Intro paragraph.\n\n${markdown}\n\n- Later item`} />);
+    const callout = container.querySelector(`blockquote.md-callout-${type}`);
+
+    expect(callout).toBeInTheDocument();
+    expect(callout).toHaveAttribute('data-callout-type', type.toUpperCase());
+    expect(screen.getByText(type.toUpperCase())).toBeInTheDocument();
+    expect(callout).not.toHaveTextContent('[');
+    expect(callout).not.toHaveTextContent('!');
+  });
+
+  it.each(['[!Note]\n> Body', '[!Important]\n> Body'])('matches blockquote callout types case-insensitively: %s', markdown => {
+    const { container } = render(<MarkdownPreview content={`Intro line.\n\n> ${markdown}\n\nFollowing line.`} />);
+    const callout = container.querySelector('blockquote.md-callout');
+    expect(callout).toBeInTheDocument();
+    expect(callout).toHaveTextContent(/BODY/i);
+    expect(callout).not.toHaveTextContent('!');
+  });
+
+  it('keeps escaped and unknown plain-text markers unchanged', () => {
+    const { container } = render(<MarkdownPreview content={'\\[!NOTE] Escaped\n\n[!CUSTOM] Unknown'} />);
+
+    expect(container.querySelector('.md-callout')).not.toBeInTheDocument();
+    expect(screen.getByText(/^\[!NOTE\] Escaped$/)).toBeInTheDocument();
+    expect(screen.getByText(/^\[!CUSTOM\] Unknown$/)).toBeInTheDocument();
+  });
 });
