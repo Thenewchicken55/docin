@@ -5,6 +5,9 @@ fn main() {
       "create_workspace_folder",
       "save_workspace",
       "import_project_folder",
+      "git_status",
+      "git_fetch",
+      "git_commit",
     ]));
   tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

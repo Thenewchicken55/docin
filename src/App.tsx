@@ -8,6 +8,7 @@ import { PersistenceNotice } from './components/PersistenceNotice';
 import { UpdateNotice } from './components/UpdateNotice';
 import { FileNameForm } from './components/FileNameForm';
 import { HelpDialog, type HelpSection } from './components/HelpDialog';
+import { GitDialog } from './components/modal/GitDialog';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Monitor, PanelLeft, X } from 'lucide-react';
 import { flushWorkspacePersistence, useWorkspaceStore } from './store/workspaceStore';
@@ -17,6 +18,7 @@ import { useResolvedTheme } from './hooks/useResolvedTheme';
 import type { LintError } from './lib/linting/referenceParser';
 import type { DocumentFile } from './types/workspace';
 import { cancelWorkspaceOverwrite, isDesktop, openDesktopWorkspace, resetWorkspaceDestination, saveWorkspace, useWorkspaceIO } from './lib/files/desktopWorkspace';
+import { resetGitState } from './lib/git/desktopGit';
 import { isMarkdownPath } from './lib/project/format';
 import { documentsReferencingImage } from './lib/images/references';
 import { useWorkspaceIndex } from './hooks/useWorkspaceIndex';
@@ -104,12 +106,16 @@ function Workspace() {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [helpSection, setHelpSection] = useState<HelpSection | null>(null);
   const [projectMode, setProjectMode] = useState<'export' | 'import' | null>(null);
+  const [gitOpen, setGitOpen] = useState(false);
   const ioSession = useWorkspaceIO(s => s.session);
   const ioBusy = useWorkspaceIO(s => s.busy);
   const ioError = useWorkspaceIO(s => s.error);
   const browserFolder = useWorkspaceIO(s => s.browserFolder);
   const overwriteFolder = useWorkspaceIO(s => s.overwriteFolder);
   const ioNotice = useWorkspaceIO(s => s.notice);
+  useEffect(() => {
+    resetGitState();
+  }, [ioSession?.token]);
   const [pendingAction, setPendingAction] = useState<{ run: () => void; cancel?: () => void } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ file: DocumentFile; revision: number } | null>(null);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
@@ -280,6 +286,7 @@ function Workspace() {
           onExportProject={() => setProjectMode('export')}
           onDeleteFile={requestDeleteFile}
           onOpenHelp={setHelpSection}
+          onOpenGit={isDesktop() ? () => setGitOpen(true) : undefined}
         />
         <PersistenceNotice />
         <UpdateNotice />
@@ -358,6 +365,7 @@ function Workspace() {
           onOpenHelp={setHelpSection}
         /></Suspense>}
         <HelpDialog section={helpSection} onClose={() => setHelpSection(null)} />
+        {isDesktop() && <GitDialog open={gitOpen} onOpenChange={setGitOpen} />}
         {isComposeOpen && <Suspense fallback={<p role="status">Loading composer...</p>}><CompositionModal
           isOpen={isComposeOpen}
           onClose={() => setIsComposeOpen(false)}

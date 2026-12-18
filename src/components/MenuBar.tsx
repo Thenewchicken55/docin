@@ -18,6 +18,7 @@ type MenuBarProps = {
   onExportProject?: () => void;
   onDeleteFile?: (path: string) => void;
   onOpenHelp?: (section: HelpSection) => void;
+  onOpenGit?: () => void;
   readOnly?: boolean;
 };
 
@@ -33,6 +34,7 @@ export function MenuBar({
   onExportProject,
   onDeleteFile,
   onOpenHelp,
+  onOpenGit,
   readOnly,
 }: MenuBarProps) {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
@@ -101,6 +103,16 @@ export function MenuBar({
         { label: 'Compose Document', action: () => { onOpenCompose?.(); close(); } },
       ],
     },
+    ...(onOpenGit
+      ? {
+          git: {
+            label: 'Git',
+            items: [
+              { label: 'Status, Fetch & Commit...', action: () => { onOpenGit(); close(); } },
+            ],
+          },
+        }
+      : {}),
     help: {
       label: 'Help',
       items: [

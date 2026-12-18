@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MenuBar } from './MenuBar';
@@ -29,6 +29,18 @@ describe('MenuBar', () => {
     render(<MenuBar />);
     await user.click(screen.getByRole('menuitem', { name: 'File' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Auto-Save/ })).toBeTruthy();
+  });
+
+  it('shows the Git menu only when the desktop Git action is provided', async () => {
+    const user = userEvent.setup();
+    const onOpenGit = vi.fn();
+    const { rerender } = render(<MenuBar />);
+    expect(screen.queryByRole('menuitem', { name: 'Git' })).not.toBeInTheDocument();
+
+    rerender(<MenuBar onOpenGit={onOpenGit} />);
+    await user.click(screen.getByRole('menuitem', { name: 'Git' }));
+    await user.click(screen.getByRole('menuitem', { name: /Status, Fetch & Commit/ }));
+    expect(onOpenGit).toHaveBeenCalledOnce();
   });
 
   it('offers Show Sidebar when the sidebar is hidden and Hide Sidebar when it is visible', async () => {
