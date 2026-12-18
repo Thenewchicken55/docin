@@ -156,6 +156,38 @@ architecture-specific download, which the CLI verifies itself. Gating the step o
 x86_64 checks; review the pin and cache layout when changing Tauri or adding Linux
 architectures.
 
+## Malware scanner false positives (VirusTotal, SmartScreen)
+
+Unsigned Windows installers (NSIS `.exe` and WiX `.msi`) and ad-hoc signed macOS builds
+are frequently flagged by heuristic engines on VirusTotal and by Windows SmartScreen.
+A detection on an unsigned build is not proof of compromise, and this repository does not
+ask users to disable antivirus software. Use this process when a report arrives:
+
+1. **Confirm the file matches the release.** Download the asset from the GitHub release
+   and compare its SHA-256 with `SHA256SUMS.txt`. If the hash differs, treat it as an
+   untrusted copy and do not redistribute it.
+2. **Check the scan details.** Record the detection ratio, engine names and detection
+   labels. Generic/heuristic labels on an unsigned installer differ from consistent
+   multi-engine detections; investigate any engine that reports a specific family.
+3. **Prefer a signed build.** Run the Release workflow in `signed` mode for the version
+   tag (`gh workflow run release.yml --ref vX.Y.Z -f signing_mode=signed`) after the
+   signing secrets in the table above are configured. The workflow now verifies Windows
+   Authenticode signatures and macOS `codesign`/`spctl`/stapler checks before uploading.
+4. **Report the false positive.** Submit the installer (or its hash) to the vendors
+   flagging it. For Microsoft Defender/SmartScreen use the
+   [Microsoft malware submission portal](https://www.microsoft.com/en-us/wdsi/filesubmission)
+   and select "software developer" / false positive. On VirusTotal use the vendor
+   feedback links shown for each detection and submit a re-analysis request after
+   signing. Keep the submission reference in the issue.
+5. **Publish the outcome.** Reply on the issue with the verified hash, the signing status,
+   the vendor responses and any rebuild. If a new build is required, cut a new patch
+   version (never replace assets on a published tag) and attach the new checksums.
+
+Signing also does not guarantee reputation immediately: a new certificate can take time
+to build SmartScreen reputation. Record the certificate publisher and signing timestamp
+in the release review. The workflow verification steps catch unsigned or unstapled
+artifacts but do not replace manual validation of downloaded installers.
+
 ## Optional distribution channels
 
 | Channel | Proposed path | Work still needed |

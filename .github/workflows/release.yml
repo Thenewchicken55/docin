@@ -252,7 +252,7 @@ jobs:
           args: >-
             --target ${{ matrix.target }}
             --bundles ${{ matrix.bundles }}
-            ${{ inputs.signing_mode == 'signed' && runner.os == 'Windows' && format('--config "{0}\tauri.signed.conf.json"', runner.temp) || '' }}
+            ${{ inputs.signing_mode == 'signed' && runner.os == 'Windows' && format('--config "{0}/tauri.signed.conf.json"', runner.temp) || '' }}
             -- --locked
 
       - name: Build signed macOS app
@@ -266,6 +266,34 @@ jobs:
         with:
           tauriScript: bun run tauri
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+
+      - name: Verify Windows signatures
+        if: inputs.signing_mode == 'signed' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $failed = $false
+          $installers = Get-ChildItem -Path "src-tauri/target/${{ matrix.target }}/release/bundle" -Recurse -Include *.exe,*.msi
+          if (-not $installers) { Write-Error 'No Windows installers found to verify'; exit 1 }
+          foreach ($file in $installers) {
+            $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($signature.Status -ne 'Valid') {
+              Write-Error "Installer is not validly signed: $($file.FullName) ($($signature.Status))"
+              $failed = $true
+            } else {
+              Write-Host "Signed: $($file.FullName) ($($signature.SignerCertificate.Subject))"
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Verify macOS signature and notarization
+        if: inputs.signing_mode == 'signed' && runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          app=$(find "src-tauri/target/${{ matrix.target }}/release/bundle" -maxdepth 3 -name '*.app' -print -quit)
+          if [[ -z "$app" ]]; then echo 'No macOS app bundle found to verify' >&2; exit 1; fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
