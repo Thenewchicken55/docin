@@ -39,7 +39,8 @@ test('validates figure fields, derives its number, and offers the resulting figu
   await page.getByLabel('Alt text').fill('Docin application icon');
   await page.getByLabel('Caption', { exact: true }).fill('Application icon');
   await page.getByRole('dialog').getByRole('button', { name: 'Insert figure', exact: true }).click();
-  await expect(page.locator('.cm-content')).toContainText('*Figure 1: Application icon*');
+  await expect(page.locator('.cm-content')).toContainText('^^^');
+  await expect(page.locator('.cm-content')).toContainText('^^^ Figure 1: Application icon');
   await page.getByRole('button', { name: /^References/ }).click();
   await page.getByRole('menuitem', { name: 'Figure Reference', exact: true }).click();
   await expectDialogOnTop(page);

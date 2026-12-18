@@ -49,7 +49,7 @@ describe("imageSupport", () => {
       const entry = createImageEntry("/assets/example image.png", "System [architecture]", "", "Network *overview*");
       const rendered = renderImageEntry(entry);
 
-      expect(rendered).toBe("![System \\[architecture\\]](</assets/example%20image.png>)\n\n*Figure 1: Network \\*overview\\**");
+      expect(rendered).toBe("^^^\n![System \\[architecture\\]](</assets/example%20image.png>)\n^^^ Figure 1: Network \\*overview\\*");
       expect(extractFigureCaptions(rendered)[0].caption).toBe("Network *overview*");
     });
   });
