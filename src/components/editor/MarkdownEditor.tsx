@@ -11,7 +11,7 @@ import { applyBlockStyle, applyTextStyle, type BlockStyle, type MarkdownEdit, ty
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { useEditorCommands } from '../../lib/editor/commands';
-import { attachEditorCommands, detachEditorCommands, refreshEditorHistory } from '../../lib/editor/activeEditor';
+import { attachEditorCommands, attachPreviewHistory, detachEditorCommands, detachPreviewHistory, refreshEditorHistory } from '../../lib/editor/activeEditor';
 import { searchFeedback } from '../../lib/editor/searchFeedback';
 import { codeMirrorShortcut, shortcutLabel } from '../../lib/shortcuts';
 import { isMarkdownPath } from '../../lib/project/format';
@@ -20,6 +20,7 @@ import { carriesFiles, insertImageFiles } from '../../lib/editor/mediaInsert';
 import type { DocumentFile } from '../../types/workspace';
 import clsx from 'clsx';
 import type { WorkspaceIndex } from '../../lib/markdown/documentIndex';
+import type { MarkdownPreviewHandle } from '../../lib/markdown/renderer';
 
 const MarkdownPreview = lazy(() => import('../../lib/markdown/renderer').then(module => ({ default: module.MarkdownPreview })));
 
@@ -84,6 +85,7 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const previewEditorRef = useRef<MarkdownPreviewHandle>(null);
   const syncingRef = useRef<'editor' | 'preview' | null>(null);
   const [configuration] = useState(() => new Compartment());
   const [extensions] = useState(createExtensions);
@@ -222,6 +224,10 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
 
   const handleInsert = useCallback(
     (value: string) => {
+      if (visibleMode === 'preview') {
+        previewEditorRef.current?.insertMarkdown(value);
+        return;
+      }
       const view = viewRef.current;
       if (view) {
         const pos = view.state.selection.main.head;
@@ -232,7 +238,7 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
         view.focus();
       }
     },
-    []
+    [visibleMode]
   );
 
   const applyEdit = useCallback((edit: MarkdownEdit) => {
@@ -246,22 +252,45 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
   }, []);
 
   const handleTextStyle = useCallback((style: TextStyle) => {
+    if (visibleMode === 'preview') {
+      previewEditorRef.current?.applyTextStyle(style);
+      return;
+    }
     const view = viewRef.current;
     if (!view) return;
     const { from, to } = view.state.selection.main;
     applyEdit(applyTextStyle(view.state.doc.toString(), from, to, style));
-  }, [applyEdit]);
+  }, [applyEdit, visibleMode]);
 
   const handleBlockStyle = useCallback((style: BlockStyle) => {
+    if (visibleMode === 'preview') {
+      previewEditorRef.current?.applyBlockStyle(style);
+      return;
+    }
     const view = viewRef.current;
     if (!view) return;
     const { from, to } = view.state.selection.main;
     applyEdit(applyBlockStyle(view.state.doc.toString(), from, to, style));
-  }, [applyEdit]);
+  }, [applyEdit, visibleMode]);
 
   const handlePreviewChange = useCallback((markdown: string) => {
     if (path) updateFileContent(path, markdown);
   }, [path, updateFileContent]);
+
+  const handlePreviewHistoryChange = useCallback(() => {
+    refreshEditorHistory();
+  }, []);
+
+  useEffect(() => {
+    if (visibleMode !== 'preview' || !path) return;
+    attachPreviewHistory(path, {
+      undo: () => previewEditorRef.current?.undo() ?? false,
+      redo: () => previewEditorRef.current?.redo() ?? false,
+      canUndo: () => previewEditorRef.current?.canUndo() ?? false,
+      canRedo: () => previewEditorRef.current?.canRedo() ?? false,
+    });
+    return () => detachPreviewHistory(path);
+  }, [visibleMode, path]);
 
   if (!file) {
     return (
@@ -348,12 +377,14 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
           <div className="editor-panel editor-preview-panel" ref={previewRef}>
             <Suspense fallback={<p role="status">Loading preview...</p>}>
               <MarkdownPreview
+                ref={previewEditorRef}
                 content={content}
                 className="preview-content"
                 onNavigate={onNavigate}
                 resolveImage={resolveImage}
                 editable={visibleMode === 'preview'}
                 onChange={visibleMode === 'preview' ? handlePreviewChange : undefined}
+                onHistoryChange={visibleMode === 'preview' ? handlePreviewHistoryChange : undefined}
               />
             </Suspense>
           </div>

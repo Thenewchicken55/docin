@@ -45,6 +45,11 @@ type RibbonButtonProps = {
   iconOnly?: boolean;
 };
 
+function focusEditableSurface() {
+  const preview = document.querySelector<HTMLElement>('.md-preview[contenteditable="true"]');
+  (preview ?? document.querySelector<HTMLElement>('.cm-content'))?.focus({ preventScroll: true });
+}
+
 function RibbonButton({ label, icon, onClick, iconOnly = false }: RibbonButtonProps) {
   return (
     <button
@@ -52,6 +57,7 @@ function RibbonButton({ label, icon, onClick, iconOnly = false }: RibbonButtonPr
       className={`ribbon-button${iconOnly ? ' ribbon-button-icon' : ''}`}
       title={label}
       aria-label={label}
+      onMouseDown={event => event.preventDefault()}
       onClick={onClick}
     >
       {icon}
@@ -87,7 +93,7 @@ export function EditorRibbon({
 
   const restoreDialogFocus = (event: Event) => {
     event.preventDefault();
-    if (inserted.current) document.querySelector<HTMLElement>('.cm-content')?.focus();
+    if (inserted.current) focusEditableSurface();
     else dialogTrigger.current?.focus();
     inserted.current = false;
   };
@@ -194,7 +200,7 @@ export function EditorRibbon({
                     if (!menuInserted.current) return;
                     event.preventDefault();
                     menuInserted.current = false;
-                    document.querySelector<HTMLElement>('.cm-content')?.focus();
+                    focusEditableSurface();
                   }}
                 >
                   {CALLOUT_TYPES.map(type => (

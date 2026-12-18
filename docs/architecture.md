@@ -49,8 +49,9 @@ src/lib/
   files/workspace.ts        starterFiles, getSelectedFile
   files/desktopWorkspace.ts scoped native sessions, snapshots, browser flushes, IO errors
   markdown/headingParser.ts heading extraction + slug rules
-  markdown/renderer.tsx     MarkdownPreview (react-markdown pipeline, heading ids, editable preview)
+  markdown/renderer.tsx     MarkdownPreview (react-markdown pipeline, heading ids, editable preview, preview undo/redo)
   markdown/htmlToMarkdown.ts preview DOM → Markdown serializer for WYSIWYG editing
+  markdown/previewEditing.ts selection-aware preview formatting, list/heading changes and snippet insertion
   linting/referenceParser.ts [@sec:] / [@fig:] extraction and linting
   refs/                     heading/figure reference factory + render helpers
   images/imageSupport.ts    figure entry + Markdown rendering
@@ -140,12 +141,19 @@ documents.
   emphasis, links (stripping the preview heading prefix), local image paths, Markdig figure
   blocks, callouts, lists/task lists, tables, code blocks and Mermaid diagram sources.
   Split mode keeps the preview read-only.
+- In Preview mode the preview selection is kept while the ribbon is used. Text styles,
+  paragraph styles, lists, quotes, code blocks and Insert snippets/figures/references act
+  on that preview selection through `lib/markdown/previewEditing.ts`; inline formatting also
+  works with `Cmd/Ctrl+B` and `Cmd/Ctrl+I`. Task-list checkboxes are clickable in editable
+  preview. Preview edits have session undo/redo through the Edit menu and `Cmd/Ctrl+Z`
+  without leaving Preview mode; when no preview edit is pending, undo falls back to the
+  source editor history. External content changes clear preview history.
 - Markdown documents show a Word-like ribbon above the panes. The Home tab has paragraph
   styles (Normal, headings, quote, code block), inline text tools (bold, italic,
   strikethrough, highlight, sub/superscript, inline code) and list/quote toggles; Insert has
-  snippets and image insertion; References opens the heading/figure pickers. Formatting is
-  applied to the active CodeMirror selection through pure helpers in
-  `lib/editor/markdownFormatting.ts`.
+  snippets and image insertion; References opens the heading/figure pickers. In Edit/Split
+  mode formatting is applied to the active CodeMirror selection through pure helpers in
+  `lib/editor/markdownFormatting.ts`; in Preview mode it is applied to the preview DOM.
 - The source editor stays mounted but hidden in preview mode. A CodeMirror compartment
   applies font size, wrapping, line numbers and resolved theme without resetting undo or
   selection. Replacing the document externally updates its content and clears old undo
