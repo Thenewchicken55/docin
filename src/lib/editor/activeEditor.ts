@@ -7,6 +7,15 @@ import { isMarkdownPath } from '../project/format';
 
 let activeView: EditorView | null = null;
 
+type PreviewHistoryControls = {
+  undo: () => boolean;
+  redo: () => boolean;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+};
+
+let previewHistory: (PreviewHistoryControls & { path: string }) | null = null;
+
 function revealSource() {
   const workspace = useWorkspaceStore.getState();
   if (workspace.editorMode === 'preview' && isMarkdownPath(useEditorCommands.getState().path ?? '')) {
@@ -14,14 +23,34 @@ function revealSource() {
   }
 }
 
-export function refreshEditorHistory(view: EditorView) {
-  if (activeView !== view) return;
+export function refreshEditorHistory(view?: EditorView) {
+  const current = useEditorCommands.getState();
+  if (previewHistory && current.path === previewHistory.path) {
+    const canUndo = previewHistory.canUndo() || (activeView ? undoDepth(activeView.state) > 0 : false);
+    const canRedo = previewHistory.canRedo() || (activeView ? redoDepth(activeView.state) > 0 : false);
+    if (current.canUndo !== canUndo || current.canRedo !== canRedo) {
+      useEditorCommands.setState({ canUndo, canRedo });
+    }
+    return;
+  }
+  if (!view || activeView !== view) return;
   const canUndo = undoDepth(view.state) > 0;
   const canRedo = redoDepth(view.state) > 0;
-  const current = useEditorCommands.getState();
   if (current.canUndo !== canUndo || current.canRedo !== canRedo) {
     useEditorCommands.setState({ canUndo, canRedo });
   }
+}
+
+export function attachPreviewHistory(path: string, controls: PreviewHistoryControls) {
+  previewHistory = { path, ...controls };
+  const current = useEditorCommands.getState();
+  if (current.path === path) refreshEditorHistory();
+}
+
+export function detachPreviewHistory(path: string) {
+  if (previewHistory?.path !== path) return;
+  previewHistory = null;
+  if (activeView) refreshEditorHistory(activeView);
 }
 
 export function attachEditorCommands(view: EditorView, path: string) {
@@ -48,8 +77,22 @@ export function attachEditorCommands(view: EditorView, path: string) {
     path,
     revision: useWorkspaceStore.getState().workspaceRevision,
     commands: {
-      undo: edit(undo),
-      redo: edit(redo),
+      undo: () => {
+        if (previewHistory?.path === path && previewHistory.canUndo()) {
+          const result = previewHistory.undo();
+          refreshEditorHistory();
+          return result;
+        }
+        return edit(undo)();
+      },
+      redo: () => {
+        if (previewHistory?.path === path && previewHistory.canRedo()) {
+          const result = previewHistory.redo();
+          refreshEditorHistory();
+          return result;
+        }
+        return edit(redo)();
+      },
       find: find(false),
       replace: find(true),
       navigate: (line, reveal = true) => {

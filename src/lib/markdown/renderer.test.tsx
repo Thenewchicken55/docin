@@ -1,6 +1,49 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRef, useState, type RefObject } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MarkdownPreview } from './renderer';
+import { MarkdownPreview, type MarkdownPreviewHandle } from './renderer';
+
+function ControlledEditablePreview({
+  initial,
+  onChange,
+  previewRef,
+}: {
+  initial: string;
+  onChange: (content: string) => void;
+  previewRef: RefObject<MarkdownPreviewHandle>;
+}) {
+  const [content, setContent] = useState(initial);
+  return (
+    <MarkdownPreview
+      ref={previewRef}
+      content={content}
+      editable
+      onChange={next => {
+        onChange(next);
+        setContent(next);
+      }}
+    />
+  );
+}
+
+function selectPreviewText(root: HTMLElement, text: string): Range {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const offset = node.textContent?.indexOf(text) ?? -1;
+    if (offset !== -1) {
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + text.length);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return range;
+    }
+    node = walker.nextNode();
+  }
+  throw new Error(`No text node contains "${text}".`);
+}
 
 describe('MarkdownPreview reference targets', () => {
   it('renders canonical duplicate and Unicode anchors without exposing clobbering IDs', () => {
@@ -224,7 +267,7 @@ describe('MarkdownPreview editable preview', () => {
 
       rerender(<MarkdownPreview content={'# External change'} editable onChange={onChange} />);
       expect(screen.getByRole('heading', { name: 'External change' })).toBeInTheDocument();
-      expect(preview.querySelector('h1')).toHaveTextContent('External change');
+      expect(container.querySelector<HTMLDivElement>('.md-preview')!.querySelector('h1')).toHaveTextContent('External change');
     } finally {
       vi.useRealTimers();
     }
@@ -244,5 +287,116 @@ describe('MarkdownPreview editable preview', () => {
     const synced = container.querySelector<HTMLDivElement>('.md-preview')!;
     expect(synced).not.toHaveAttribute('contenteditable');
     expect(synced.querySelector('h1')).toHaveTextContent('Edited');
+  });
+
+  it('applies formatting and inserts Markdown through the preview handle', () => {
+    const onChange = vi.fn();
+    const previewRef = createRef<MarkdownPreviewHandle>();
+    const { container } = render(
+      <ControlledEditablePreview initial="Hello world" onChange={onChange} previewRef={previewRef} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    selectPreviewText(preview, 'world');
+
+    act(() => { previewRef.current?.applyTextStyle('bold'); });
+    expect(preview.querySelector('strong')).toHaveTextContent('world');
+    expect(onChange).toHaveBeenLastCalledWith('Hello **world**');
+
+    const range = document.createRange();
+    range.setStartAfter(preview.querySelector('strong')!);
+    range.collapse(true);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    act(() => { previewRef.current?.insertMarkdown('[Link text](https://example.com)'); });
+    expect(preview.querySelector('a')).toHaveAttribute('href', 'https://example.com');
+    expect(onChange).toHaveBeenLastCalledWith('Hello **world**[Link text](https://example.com)');
+  });
+
+  it('applies block styles through the preview handle', () => {
+    const onChange = vi.fn();
+    const previewRef = createRef<MarkdownPreviewHandle>();
+    const { container } = render(
+      <ControlledEditablePreview initial="Title" onChange={onChange} previewRef={previewRef} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    selectPreviewText(preview, 'Title');
+
+    act(() => { previewRef.current?.applyBlockStyle('heading2'); });
+    expect(preview.querySelector('h2')).toHaveTextContent('Title');
+    expect(onChange).toHaveBeenLastCalledWith('## Title');
+  });
+
+  it('inserts a rendered table snippet at the preview caret', () => {
+    const onChange = vi.fn();
+    const previewRef = createRef<MarkdownPreviewHandle>();
+    const { container } = render(
+      <ControlledEditablePreview initial="Before after" onChange={onChange} previewRef={previewRef} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    const node = preview.querySelector('p')!.firstChild!;
+    const range = document.createRange();
+    range.setStart(node, 'Before '.length);
+    range.collapse(true);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    act(() => {
+      previewRef.current?.insertMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    });
+    expect(preview.querySelector('table')).not.toBeNull();
+    expect(preview.querySelector('.md-table-wrapper')).not.toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith('Before\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nafter');
+  });
+
+  it('inserts a checklist snippet with clickable checkboxes', () => {
+    const onChange = vi.fn();
+    const previewRef = createRef<MarkdownPreviewHandle>();
+    const { container } = render(
+      <ControlledEditablePreview initial="Tasks" onChange={onChange} previewRef={previewRef} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    const text = preview.querySelector('p')!.firstChild!;
+    const range = document.createRange();
+    range.setStartAfter(text);
+    range.collapse(true);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    act(() => { previewRef.current?.insertMarkdown('- [ ] Task 1\n- [ ] Task 2'); });
+    const checkboxes = preview.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(2);
+    expect(checkboxes[0].disabled).toBe(false);
+    expect(onChange).toHaveBeenLastCalledWith('Tasks\n\n- [ ] Task 1\n- [ ] Task 2');
+  });
+
+  it('undoes and redoes preview formatting edits through the handle', () => {
+    const onChange = vi.fn();
+    const previewRef = createRef<MarkdownPreviewHandle>();
+    const { container } = render(
+      <ControlledEditablePreview initial="Hello world" onChange={onChange} previewRef={previewRef} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    selectPreviewText(preview, 'world');
+
+    act(() => { previewRef.current?.applyTextStyle('bold'); });
+    expect(previewRef.current?.canUndo()).toBe(true);
+    expect(previewRef.current?.canRedo()).toBe(false);
+
+    act(() => { expect(previewRef.current?.undo()).toBe(true); });
+    const undone = container.querySelector<HTMLDivElement>('.md-preview')!;
+    expect(undone.querySelector('strong')).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith('Hello world');
+    expect(previewRef.current?.canUndo()).toBe(false);
+    expect(previewRef.current?.canRedo()).toBe(true);
+
+    act(() => { expect(previewRef.current?.redo()).toBe(true); });
+    const redone = container.querySelector<HTMLDivElement>('.md-preview')!;
+    expect(redone.querySelector('strong')).toHaveTextContent('world');
+    expect(onChange).toHaveBeenLastCalledWith('Hello **world**');
+    expect(previewRef.current?.canUndo()).toBe(true);
+    expect(previewRef.current?.canRedo()).toBe(false);
   });
 });

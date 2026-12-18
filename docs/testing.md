@@ -83,6 +83,7 @@ Unit tests (pure functions):
 | File | Covers |
 | --- | --- |
 | `src/lib/markdown/headingParser.test.ts` | AST headings, Unicode/setext/duplicate slugs, source positions and ignored code |
+| `src/lib/markdown/previewEditing.test.ts` | Preview DOM text/block formatting and Markdown snippet insertion |
 | `src/lib/markdown/documentIndex.test.ts` | changed-file caching, rename/delete/revision invalidation and cancellation |
 | `src/lib/linting/referenceParser.test.ts` | standard/definition/workspace and legacy references; broken targets without false duplicate errors |
 | `src/lib/workspace/composition.test.ts` | every selected body, combined duplicate anchors, scoped definitions and excluded-target warnings |
@@ -118,6 +119,7 @@ Components:
 | `src/components/editor/MarkdownEditor.test.tsx` | independent histories/selections, rename routing, delete/recreate, replacement invalidation, settings |
 | `src/hooks/useWorkspaceIndex.test.ts` | edit debouncing, stale async results, replacement/unmount cancellation and explicit indexing failure/recovery |
 | `src/lib/markdown/rendererLoadFailure.test.tsx` | readable fenced code and explicit feedback after a highlighting chunk failure, without retries on edits |
+| `src/lib/markdown/renderer.test.tsx` | headings, figures, callouts, editable preview serialization, preview commands, snippet insertion and preview undo/redo |
 
 ### E2E (real browser)
 

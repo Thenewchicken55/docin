@@ -145,9 +145,9 @@ function serializeBlockquote(element: Element, context: SerializeContext): strin
 function serializeList(list: Element, ordered: boolean, context: SerializeContext): string {
   const items = Array.from(list.children).filter(child => child.tagName === 'LI');
   return items.map((item, index) => {
-    const checkbox = item.querySelector('input[type="checkbox"]');
+    const checkbox = item.querySelector<HTMLInputElement>('input[type="checkbox"]');
     const isTask = item.classList.contains('task-list-item') || checkbox !== null;
-    const checked = checkbox?.hasAttribute('checked') ?? false;
+    const checked = checkbox ? checkbox.checked || checkbox.hasAttribute('checked') : false;
     const parts: string[] = [];
     const nested: string[] = [];
     let inlineBuffer: Node[] = [];

@@ -7,7 +7,7 @@ Docin is a dedicated Markdown documentation IDE for building structured, maintai
 - **IDE-like interface** with menu bar, status bar, resizable panels, and command palette
 - **Markdown editor** with line numbers, word wrap, and font size controls
 - **Live preview** powered by `react-markdown` with GFM, syntax highlighting, and sanitized output
-- **Split/Edit/Preview modes** with keyboard shortcuts to switch between them
+- **Split/Edit/Preview modes** with keyboard shortcuts to switch between them; Preview mode supports Word-like typing, ribbon formatting, insertion and undo/redo
 - **Command palette** (`Cmd/Ctrl + Shift + P`) for quick access to all features
 - **File explorer** with create, rename, and delete operations
 - **Outline panel** with heading navigation and reference insertion

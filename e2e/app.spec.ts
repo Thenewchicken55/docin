@@ -56,6 +56,105 @@ test.describe('app shell', () => {
     await expect(page.locator('.cm-content')).toContainText('Added in preview.');
   });
 
+  test('formats and inserts content in the preview with the ribbon', async ({ page }) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+    await page.keyboard.insertText('Hello world\n\nSecond paragraph');
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const preview = page.locator('.preview-content');
+    await expect(preview).toHaveAttribute('contenteditable', 'true');
+    await expect(preview).toHaveText('Hello world\n\nSecond paragraph');
+
+    await page.evaluate(() => {
+      const previewRoot = document.querySelector<HTMLElement>('.preview-content')!;
+      previewRoot.focus();
+      const text = previewRoot.querySelector('p')!.firstChild!;
+      const index = text.textContent!.indexOf('world');
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + 'world'.length);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
+    await expect(preview.locator('strong')).toHaveText('world');
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.locator('.cm-content')).toContainText('Hello **world**');
+
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await preview.locator('p').nth(1).click();
+    await page.getByLabel('Paragraph style').selectOption('heading2');
+    await expect(preview.locator('h2')).toHaveText('Second paragraph');
+
+    await preview.locator('h2').click();
+    await page.keyboard.press('End');
+    await page.getByRole('tab', { name: 'Insert' }).click();
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    await expect(preview.locator('table')).toBeVisible();
+    await page.getByRole('button', { name: 'Checklist', exact: true }).click();
+    const checkboxes = preview.locator('input[type="checkbox"]');
+    await expect(checkboxes).toHaveCount(3);
+    await checkboxes.first().click();
+    await expect(checkboxes.first()).toBeChecked();
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.locator('.cm-content')).toContainText('## Second paragraph');
+    await expect(page.locator('.cm-content')).toContainText('| Column 1 | Column 2 | Column 3 |');
+    await expect(page.locator('.cm-content')).toContainText('- [x] Task 1');
+
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(preview.locator('table')).toHaveCount(1);
+    await page.getByRole('button', { name: 'architecture.md', exact: true }).click();
+    await expect(preview).toContainText('Architecture');
+    await expect(preview.locator('table')).toHaveCount(0);
+    await page.getByRole('button', { name: 'intro.md', exact: true }).click();
+    await expect(preview.locator('table')).toHaveCount(1);
+    await expect(preview.locator('ul.contains-task-list')).toHaveCount(1);
+  });
+
+  test('undoes and redoes preview edits without leaving Preview mode', async ({ page }) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+    await page.keyboard.insertText('Hello world');
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const preview = page.locator('.preview-content');
+    await expect(preview).toHaveAttribute('contenteditable', 'true');
+    await expect(preview).toHaveText('Hello world');
+
+    await page.evaluate(() => {
+      const previewRoot = document.querySelector<HTMLElement>('.preview-content')!;
+      previewRoot.focus();
+      const text = previewRoot.querySelector('p')!.firstChild!;
+      const index = text.textContent!.indexOf('world');
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + 'world'.length);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
+    await expect(preview.locator('strong')).toHaveText('world');
+
+    await openMenu(page, 'Edit');
+    const undoItem = page.locator('.menu-dropdown').getByRole('menuitem', { name: /^Undo/ });
+    await expect(undoItem).not.toHaveAttribute('aria-disabled', 'true');
+    await undoItem.click();
+    await expect(preview.locator('strong')).toHaveCount(0);
+    await expect(preview).toHaveText('Hello world');
+    await expect(page.locator('.mode-btn.active')).toHaveText(/Preview/);
+
+    await openMenu(page, 'Edit');
+    await page.locator('.menu-dropdown').getByRole('menuitem', { name: /^Redo/ }).click();
+    await expect(preview.locator('strong')).toHaveText('world');
+    await page.keyboard.press('Control+z');
+    await expect(preview.locator('strong')).toHaveCount(0);
+    await expect(preview).toHaveText('Hello world');
+    await expect(page.locator('.mode-btn.active')).toHaveText(/Preview/);
+  });
+
   test('restores an editable source after booting in persisted preview mode', async ({ page }) => {
     await page.locator('.mode-btn', { hasText: 'Preview' }).click();
     await expect.poll(() => page.evaluate(() => {
