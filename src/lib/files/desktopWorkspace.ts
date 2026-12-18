@@ -80,12 +80,16 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function applyNativeWorkspace(workspace: NativeWorkspace) {
+function nativeProjectImport(workspace: NativeWorkspace) {
   const native = workspace.entries;
   const entries = native.some(entry => entry.path === 'project.json')
     ? native
     : [...native, { path: 'project.json', text: JSON.stringify({ app: 'docin', schemaVersion: 1, name: workspace.name }) }];
-  const imported = parseProject(nativeEntriesToProject(entries), { includeUnlisted: true, allowEmpty: true });
+  return parseProject(nativeEntriesToProject(entries), { includeUnlisted: true, allowEmpty: true });
+}
+
+export function applyNativeWorkspace(workspace: NativeWorkspace) {
+  const imported = nativeProjectImport(workspace);
   const state = useWorkspaceStore.getState();
   resetWorkspaceDestination();
   state.replaceWorkspace(imported.files, imported.selectedPath, imported.name);
@@ -94,6 +98,15 @@ export function applyNativeWorkspace(workspace: NativeWorkspace) {
     session: { token: workspace.token, name: workspace.name },
     error: imported.warnings.length ? imported.warnings.join(' ') : null,
   });
+}
+
+function reconcileNativeWorkspace(workspace: NativeWorkspace) {
+  const imported = nativeProjectImport(workspace);
+  useWorkspaceStore.getState().reconcileExternalWorkspace(imported.files);
+}
+
+function isExternalChangeError(error: unknown): boolean {
+  return message(error).startsWith('External change detected:');
 }
 
 export async function openDesktopWorkspace(): Promise<boolean> {
@@ -136,8 +149,20 @@ export function saveWorkspace(options: { automatic?: boolean; confirmOverwrite?:
     try {
       if (isDesktop()) {
         const entries = nativeProjectEntries();
+        let savedFiles = before.files;
         if (session) {
-          await invoke('save_workspace', { token: session.token, entries });
+          try {
+            await invoke('save_workspace', { token: session.token, entries });
+          } catch (error) {
+            if (!isExternalChangeError(error)) throw error;
+            const refreshed = await invoke<NativeWorkspace>('reload_workspace', { token: session.token });
+            if (useWorkspaceStore.getState().workspaceRevision !== before.workspaceRevision) {
+              throw new Error('The workspace changed while external changes were loading. Your edits were kept; save again.', { cause: error });
+            }
+            reconcileNativeWorkspace(refreshed);
+            savedFiles = useWorkspaceStore.getState().files;
+            await invoke('save_workspace', { token: session.token, entries: nativeProjectEntries() });
+          }
         } else {
           const workspace = await invoke<NativeWorkspace | null>('create_workspace_folder', { entries });
           if (!workspace) return false;
@@ -147,7 +172,7 @@ export function saveWorkspace(options: { automatic?: boolean; confirmOverwrite?:
           useWorkspaceIO.setState({ session: null });
           throw new Error('The previous workspace snapshot was saved. The current workspace has not been marked saved.');
         }
-        useWorkspaceStore.getState().acknowledgeSaved(before.files);
+        useWorkspaceStore.getState().acknowledgeSaved(savedFiles);
       } else {
         if (!flushWorkspacePersistence()) {
           throw new Error('Browser storage is unavailable or full. Export a project ZIP before closing.');

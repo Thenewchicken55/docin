@@ -84,6 +84,23 @@ async fn save_workspace(
 }
 
 #[tauri::command]
+async fn reload_workspace(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+  token: String,
+) -> Result<NativeWorkspace, String> {
+  main_window(&window)?;
+  let state = state.0.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let guard = state.lock().map_err(|e| e.to_string())?;
+    let session = guard.as_ref().ok_or("No folder is open")?;
+    session.snapshot_with_token(&token)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn import_project_folder(
   window: tauri::WebviewWindow,
   state: tauri::State<'_, WorkspaceState>,
@@ -159,6 +176,7 @@ pub fn run() {
       open_workspace_folder,
       create_workspace_folder,
       save_workspace,
+      reload_workspace,
       import_project_folder,
       git_status,
       git_fetch,

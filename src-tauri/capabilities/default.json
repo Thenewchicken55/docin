@@ -12,6 +12,7 @@
     "allow-open-workspace-folder",
     "allow-create-workspace-folder",
     "allow-save-workspace",
+    "allow-reload-workspace",
     "allow-import-project-folder",
     "allow-git-status",
     "allow-git-fetch",

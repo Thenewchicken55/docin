@@ -157,7 +157,9 @@ documents.
   changes for auto mode. The app shell and editor share that resolution; OS changes do not
   rewrite the stored preference.
 - ⌘S, `File → Save`, and auto-save call `saveWorkspace()`. Desktop writes a full snapshot
-  into the explicitly selected native folder; web flushes browser persistence.
+  into the explicitly selected native folder. If a clean file changed outside Docin, the
+  save reloads that file, merges the external content, and retries once; a file edited in
+  Docin that also changed outside still stops the save. Web flushes browser persistence.
 - Auto-save is debounced for 2 seconds and never opens a native picker. Without a native
   session, Save asks the user to choose a folder; startup storage is recovery only.
 - An acknowledgement clears only paths matching the saved snapshot. Later edits/deletions

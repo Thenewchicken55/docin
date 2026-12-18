@@ -139,6 +139,34 @@ describe('desktop workspace', () => {
     expect(useWorkspaceIO.getState().error).toContain('External changes detected');
   });
 
+  it('brings in external changes and retries the native save once', async () => {
+    useWorkspaceIO.setState({ session: { token: 'root', name: 'Root' } });
+    const [externalPath, localPath] = useWorkspaceStore.getState().files;
+    useWorkspaceStore.getState().updateFileContent(localPath.path, '# Local edit');
+    vi.mocked(invoke)
+      .mockRejectedValueOnce(`External change detected: ${externalPath.path}`)
+      .mockResolvedValueOnce({
+        token: 'root', name: 'Root',
+        entries: [
+          { path: 'project.json', text: JSON.stringify({ app: 'docin', schemaVersion: 1, files: [{ path: externalPath.path }, { path: localPath.path }] }) },
+          { path: externalPath.path, text: '# External change' },
+          { path: localPath.path, text: localPath.content },
+        ],
+      })
+      .mockResolvedValueOnce(undefined);
+    expect(await saveWorkspace()).toBe(true);
+    const store = useWorkspaceStore.getState();
+    expect(store.files.find(file => file.path === externalPath.path)?.content).toBe('# External change');
+    expect(store.files.find(file => file.path === localPath.path)?.content).toBe('# Local edit');
+    expect(store.isDirty).toBe(false);
+    expect(useWorkspaceIO.getState().error).toBeNull();
+    const calls = vi.mocked(invoke).mock.calls;
+    expect(calls.map(call => call[0])).toEqual(['save_workspace', 'reload_workspace', 'save_workspace']);
+    const retry = calls[2][1] as { entries: { path: string; text?: string }[] };
+    expect(retry.entries.find(entry => entry.path === externalPath.path)?.text).toBe('# External change');
+    expect(retry.entries.find(entry => entry.path === localPath.path)?.text).toBe('# Local edit');
+  });
+
   it('keeps newer edits dirty when an earlier snapshot finishes writing', async () => {
     useWorkspaceIO.setState({ session: { token: 'root', name: 'Root' } });
     const path = useWorkspaceStore.getState().files[0].path;
