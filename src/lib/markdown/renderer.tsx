@@ -7,12 +7,16 @@ import type { Components } from 'react-markdown';
 import { Children, cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { remarkHeadingIds } from './headingParser';
 import { CALLOUT_TYPES, remarkCallouts } from './callouts';
+import { remarkFigures } from './figures';
 import { MermaidDiagram } from './MermaidDiagram';
 
 const markdownSchema = {
   ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), 'figure', 'figcaption'],
   attributes: {
     ...defaultSchema.attributes,
+    figure: [...(defaultSchema.attributes?.figure ?? []), ['className', 'md-figure']],
+    figcaption: [...(defaultSchema.attributes?.figcaption ?? []), ['className', 'md-figure-caption']],
     blockquote: [
       ...(defaultSchema.attributes?.blockquote ?? []),
       ['className', 'md-callout', ...CALLOUT_TYPES.map(type => `md-callout-${type.toLowerCase()}`)],
@@ -64,6 +68,15 @@ const components: Components = {
         {children}
       </blockquote>
     );
+  },
+  em: ({ children, node: _node, ...props }) => {
+    const text = typeof children === 'string'
+      ? children
+      : Array.isArray(children) && children.every(child => typeof child === 'string')
+        ? children.join('')
+        : '';
+    const figure = /^Figure\s+\d+:/.test(text);
+    return <em className={figure ? 'md-figure-caption' : undefined} {...props}>{children}</em>;
   },
 };
 
@@ -127,7 +140,7 @@ export function MarkdownPreview({ content, className, onNavigate, resolveImage }
 
   useEffect(() => {
     if (containerRef.current) {
-      containerRef.current.querySelectorAll('em').forEach(caption => {
+      containerRef.current.querySelectorAll('figcaption, em').forEach(caption => {
         const number = caption.textContent?.match(/^Figure\s+(\d+):/)?.[1];
         if (number) caption.id = `figure-${number}`;
         else if (caption.id.startsWith('figure-')) caption.removeAttribute('id');
@@ -139,7 +152,7 @@ export function MarkdownPreview({ content, className, onNavigate, resolveImage }
     <div ref={containerRef} data-heading-prefix={prefix} className={`md-preview ${className ?? ''}`}>
       {highlightError && <p role="status">Syntax highlighting could not load; code is shown as plain text.</p>}
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkCallouts, remarkHeadingIds]}
+        remarkPlugins={[remarkGfm, remarkFigures, remarkCallouts, remarkHeadingIds]}
         rehypePlugins={[
           [rehypeSanitize, { ...markdownSchema, clobberPrefix: prefix }],
           ...(highlight ? [highlight] : []),

@@ -79,8 +79,10 @@ then fix the doc.
 - Figure links use `[Figure N: description](#figure-N)` and remain document-local.
   Legacy `[@sec:slug]` and `[@fig:N]` tokens are still checked, but repeated valid references
   are not errors.
-- Figure definition: an image followed by a caption line `*Figure N: description*`. The linter
-  only recognises this exact shape.
+- Figure definition: Markdig figure blocks (`^^^` … `^^^ Figure N: description`) are the
+  primary form; the legacy image followed by `*Figure N: description*` line is still rendered,
+  extracted and linted. Both receive `figure-N` anchors for `[Figure N: description](#figure-N)`
+  links.
 - The shared Markdown AST/GitHub slugger handles Unicode, inline formatting, setext headings,
   duplicate suffixes and source positions; code examples are not headings.
   Preview IDs have a per-preview sanitizer prefix to prevent DOM clobbering and collisions.
