@@ -17,8 +17,8 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('local images', () => {
   test('uploads a screenshot, embeds it, previews it, and exports its bytes', async ({ page }) => {
-    await page.getByRole('button', { name: /^Images/ }).click();
-    await page.getByRole('menuitem', { name: 'Insert Figure', exact: true }).click();
+    await page.getByRole('tab', { name: 'Insert' }).click();
+    await page.getByRole('button', { name: 'Insert Figure', exact: true }).click();
 
     await page.locator('input[aria-label="Upload image"]').setInputFiles({
       name: 'shot.png',

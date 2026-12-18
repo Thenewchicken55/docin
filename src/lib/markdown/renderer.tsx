@@ -12,7 +12,7 @@ import { MermaidDiagram } from './MermaidDiagram';
 
 const markdownSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), 'figure', 'figcaption'],
+  tagNames: [...(defaultSchema.tagNames ?? []), 'figure', 'figcaption', 'mark'],
   attributes: {
     ...defaultSchema.attributes,
     figure: [...(defaultSchema.attributes?.figure ?? []), ['className', 'md-figure']],

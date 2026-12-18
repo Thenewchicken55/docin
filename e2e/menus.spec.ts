@@ -1,22 +1,21 @@
 import { expect, test } from '@playwright/test';
 import { expectDialogOnTop, openMenu, chooseMenuItem } from './helpers';
 
-test('toolbar dismisses outside and on Escape, and hands focus to reference dialogs', async ({ page }) => {
+test('ribbon callouts dismiss outside and reference dialogs restore focus', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Insert [▶▼]/ }).click();
-  await expect(page.getByRole('menuitem', { name: 'Table', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Insert' }).click();
+  await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Callout', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Note', exact: true })).toBeVisible();
   await page.mouse.click(1000, 500);
-  await expect(page.getByRole('menuitem', { name: 'Table', exact: true })).toHaveCount(0);
-  const references = page.getByRole('button', { name: /^References [▶▼]/ });
-  await references.click();
-  await page.keyboard.press('Escape');
-  await expect(references).toBeFocused();
-  await references.press('ArrowDown');
-  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Note', exact: true })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'References' }).click();
+  const headingReference = page.getByRole('button', { name: 'Heading Reference', exact: true });
+  await headingReference.click();
   await expectDialogOnTop(page);
-  await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(references).toBeFocused();
+  await expect(headingReference).toBeFocused();
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
 

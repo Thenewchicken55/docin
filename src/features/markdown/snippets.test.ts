@@ -41,4 +41,8 @@ describe("insertSnippet", () => {
     expect(result).toContain("```mermaid");
     expect(result).toContain("graph TD");
   });
+
+  it("inserts divider snippet", () => {
+    expect(insertSnippet("divider")).toBe("---");
+  });
 });

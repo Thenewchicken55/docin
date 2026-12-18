@@ -48,8 +48,8 @@ test('preview links open the right workspace file without a new tab or changing 
 });
 
 test('heading picker searches full paths and inserts a real cross-file duplicate anchor', async ({ page }) => {
-  await page.getByRole('button', { name: /^References/ }).click();
-  await page.getByRole('menuitem', { name: 'Heading Reference', exact: true }).click();
+  await page.getByRole('tab', { name: 'References' }).click();
+  await page.getByRole('button', { name: 'Heading Reference', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Choose a heading' });
   await dialog.getByLabel('Search headings or file paths').fill(targetPath);
   const choices = dialog.getByRole('button', { name: /docs\/second\/intro.md/ });

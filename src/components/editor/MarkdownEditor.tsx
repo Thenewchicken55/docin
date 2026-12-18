@@ -6,7 +6,8 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { defaultKeymap, indentWithTab, history, historyKeymap } from '@codemirror/commands';
 import { search, searchKeymap } from '@codemirror/search';
 import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
-import { CollapsibleToolbar } from '../toolbar/CollapsibleToolbar';
+import { EditorRibbon } from '../toolbar/EditorRibbon';
+import { applyBlockStyle, applyTextStyle, type BlockStyle, type MarkdownEdit, type TextStyle } from '../../lib/editor/markdownFormatting';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { useEditorCommands } from '../../lib/editor/commands';
@@ -234,6 +235,30 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
     []
   );
 
+  const applyEdit = useCallback((edit: MarkdownEdit) => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      changes: { from: edit.from, to: edit.to, insert: edit.insert },
+      selection: { anchor: edit.selection.anchor, head: edit.selection.head },
+    });
+    view.focus();
+  }, []);
+
+  const handleTextStyle = useCallback((style: TextStyle) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    applyEdit(applyTextStyle(view.state.doc.toString(), from, to, style));
+  }, [applyEdit]);
+
+  const handleBlockStyle = useCallback((style: BlockStyle) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    applyEdit(applyBlockStyle(view.state.doc.toString(), from, to, style));
+  }, [applyEdit]);
+
   if (!file) {
     return (
       <div className="editor-empty-state">
@@ -275,30 +300,39 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
   return (
     <div className="editor-card ide-editor">
       <div className="editor-toolbar">
-        {markdownDocument ? <CollapsibleToolbar markdown={content} index={index} currentPath={path} onInsert={handleInsert} /> : <span>Plain text</span>}
-        {markdownDocument && <div className="editor-mode-toggle">
-          <button
-            className={clsx('mode-btn', editorMode === 'edit' && 'active')}
-            onClick={() => setEditorMode('edit')}
-            title={`Edit Mode (${shortcutLabel('edit')})`}
-          >
-            Edit
-          </button>
-          <button
-            className={clsx('mode-btn', editorMode === 'split' && 'active')}
-            onClick={() => setEditorMode('split')}
-            title={`Split Mode (${shortcutLabel('split')})`}
-          >
-            Split
-          </button>
-          <button
-            className={clsx('mode-btn', editorMode === 'preview' && 'active')}
-            onClick={() => setEditorMode('preview')}
-            title={`Preview Mode (${shortcutLabel('preview')})`}
-          >
-            Preview
-          </button>
-        </div>}
+        {markdownDocument ? (
+          <EditorRibbon
+            markdown={content}
+            index={index}
+            currentPath={path}
+            onInsert={handleInsert}
+            onTextStyle={handleTextStyle}
+            onBlockStyle={handleBlockStyle}
+            modeToggle={<div className="editor-mode-toggle">
+              <button
+                className={clsx('mode-btn', editorMode === 'edit' && 'active')}
+                onClick={() => setEditorMode('edit')}
+                title={`Edit Mode (${shortcutLabel('edit')})`}
+              >
+                Edit
+              </button>
+              <button
+                className={clsx('mode-btn', editorMode === 'split' && 'active')}
+                onClick={() => setEditorMode('split')}
+                title={`Split Mode (${shortcutLabel('split')})`}
+              >
+                Split
+              </button>
+              <button
+                className={clsx('mode-btn', editorMode === 'preview' && 'active')}
+                onClick={() => setEditorMode('preview')}
+                title={`Preview Mode (${shortcutLabel('preview')})`}
+              >
+                Preview
+              </button>
+            </div>}
+          />
+        ) : <span>Plain text</span>}
       </div>
 
       <div className={clsx('editor-split', `mode-${visibleMode}`)}>

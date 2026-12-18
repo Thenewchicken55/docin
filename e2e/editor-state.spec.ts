@@ -19,7 +19,7 @@ test('plain text stays literal and editable without changing Markdown view prefe
   await expect(page.locator('.editor-preview-panel')).toHaveCount(0);
   await expect(page.locator('.cm-content b, .cm-content script')).toHaveCount(0);
   await expect(page.locator('.status-bar')).toContainText('Plain text');
-  await expect(page.getByRole('button', { name: /^Insert [▶▼]/ })).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Editor ribbon' })).toHaveCount(0);
   await page.locator('.tree-name').getByText('guide.md', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Rendered heading', exact: true })).toBeVisible();
   await expect(page.locator('.editor-source-panel')).toBeHidden();

@@ -11,7 +11,8 @@ export type SnippetType =
   | "callout"
   | "checklist"
   | "link"
-  | "diagram";
+  | "diagram"
+  | "divider";
 
 export function insertSnippet(type: SnippetType): string {
   switch (type) {
@@ -42,6 +43,9 @@ export function insertSnippet(type: SnippetType): string {
 graph TD
     A[Start] --> B[End]
 \`\`\``;
+
+    case "divider":
+      return "---";
 
     default:
       return "";

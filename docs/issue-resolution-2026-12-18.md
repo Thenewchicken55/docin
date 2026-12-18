@@ -19,7 +19,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 | #15 | confusing insert figure reference... | Fixed in PR for issue #15: clearer figure-reference dialog copy and empty state |
 | #16 | add spell check and grammar check | Fixed in PR for issue #16: enabled native spellcheck/autocorrect in the editor, added local grammar checker rules in the Problems panel with jump-to-line, and documented/tests |
 | #17 | ctrl B hides the left panel | Fixed in PR for issue #17: sidebar reveals via menu item or in-editor button |
-| #18 | paragraph tools | Pending |
+| #18 | paragraph tools | Fixed in PR for issue #18: replaced the collapsible toolbar with a Word-like Home/Insert/References ribbon with paragraph style, inline text tools, lists and snippet/dialog actions |
 
 ## Verification
 
