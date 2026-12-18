@@ -9,7 +9,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { FileNameForm } from './components/FileNameForm';
 import { HelpDialog, type HelpSection } from './components/HelpDialog';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Monitor, X } from 'lucide-react';
+import { Monitor, PanelLeft, X } from 'lucide-react';
 import { flushWorkspacePersistence, useWorkspaceStore } from './store/workspaceStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useUnsupportedViewport } from './hooks/useUnsupportedViewport';
@@ -264,6 +264,7 @@ function Workspace() {
           onNewFile={handleNewFile}
           onSave={handleSave}
           onOpenFolder={isDesktop() ? handleOpenFolder : undefined}
+          sidebarVisible={sidebarVisible}
           onToggleSidebar={() => setSidebarVisible((v) => !v)}
           onOpenCompose={handleOpenCompose}
           onOpenCommandPalette={() => setIsPaletteOpen(true)}
@@ -304,6 +305,19 @@ function Workspace() {
             )}
             <ResizablePanel id="editor" minSize="40%">
               <main className="editor-pane">
+                {!sidebarVisible && (
+                  <div className="editor-pane-toolbar">
+                    <button
+                      type="button"
+                      className="sidebar-reveal-button"
+                      onClick={() => setSidebarVisible(true)}
+                      title="Show sidebar (Ctrl+B)"
+                      aria-label="Show sidebar"
+                    >
+                      <PanelLeft size={16} />
+                    </button>
+                  </div>
+                )}
                 <Suspense fallback={<p role="status">Loading editor...</p>}>
                   <MarkdownEditor file={selectedFile} index={index} onNavigate={navigateLink} />
                 </Suspense>

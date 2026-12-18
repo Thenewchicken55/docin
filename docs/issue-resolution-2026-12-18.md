@@ -1,0 +1,26 @@
+# Open Issue Resolution Pass (2026-12-18)
+
+This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or closely related group) is delivered in its own pull request with tests and a resolution comment on the issue.
+
+## Issues
+
+| Issue | Title | Resolution |
+|---|---|---|
+| #5 | exe flagged as malicious in virusTotal | Pending |
+| #6 | deploy in web | Pending |
+| #7 | add note/important blocks | Pending |
+| #8 | the images should get a caption rendered | Pending |
+| #9 | remove 5 MB upload limit | Pending |
+| #10 | make the split panel scroll sync | Pending |
+| #11 | inserting image with caption doesn't use markdig formats | Pending |
+| #12 | download composed | Pending |
+| #13 | git integrations | Pending |
+| #14 | WYSIWYG | Pending |
+| #15 | confusing insert figure reference... | Pending |
+| #16 | add spell check and grammar check | Pending |
+| #17 | ctrl B hides the left panel | Fixed in PR for issue #17: sidebar reveals via menu item or in-editor button |
+| #18 | paragraph tools | Pending |
+
+## Verification
+
+Each pull request includes targeted Vitest coverage for the behavior it changes. The full check suite (`bun run check`) is run before the final merge where practical.

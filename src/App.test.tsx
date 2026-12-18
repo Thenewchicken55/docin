@@ -32,6 +32,20 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('App', () => {
+  it('restores the sidebar from the reveal button after hiding it in the View menu', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'Delete architecture.md' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: 'View' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Hide Sidebar/ }));
+    expect(screen.queryByRole('button', { name: 'Delete architecture.md' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    expect(screen.getByRole('button', { name: 'Delete architecture.md' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).not.toBeInTheDocument();
+  });
+
   it('resumes auto-save after an occupied IO operation without retrying a reported error', async () => {
     vi.useFakeTimers();
     const save = vi.spyOn(workspaceIO, 'saveWorkspace').mockResolvedValue(true);

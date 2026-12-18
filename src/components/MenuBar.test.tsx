@@ -30,4 +30,16 @@ describe('MenuBar', () => {
     await user.click(screen.getByRole('menuitem', { name: 'File' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Auto-Save/ })).toBeTruthy();
   });
+
+  it('offers Show Sidebar when the sidebar is hidden and Hide Sidebar when it is visible', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<MenuBar sidebarVisible={false} onToggleSidebar={() => {}} />);
+    await user.click(screen.getByRole('menuitem', { name: 'View' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Show Sidebar/ })).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    rerender(<MenuBar sidebarVisible onToggleSidebar={() => {}} />);
+    await user.click(screen.getByRole('menuitem', { name: 'View' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Hide Sidebar/ })).toBeTruthy();
+  });
 });
