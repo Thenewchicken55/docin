@@ -138,8 +138,16 @@ function Workspace() {
     let disposed = false;
     const timer = setTimeout(() => {
       if (selectedFile && isMarkdownPath(selectedFile.path)) {
-        void import('./lib/linting/referenceParser').then(({ lintReferences }) => {
-          if (!disposed && !index.loading) setLintErrors(lintReferences(selectedFile.content, { path: selectedFile.path, documents: index.documents }));
+        void Promise.all([
+          import('./lib/linting/referenceParser'),
+          import('./lib/linting/grammarCheck'),
+        ]).then(([{ lintReferences }, { checkGrammar }]) => {
+          if (!disposed && !index.loading) {
+            setLintErrors([
+              ...lintReferences(selectedFile.content, { path: selectedFile.path, documents: index.documents }),
+              ...checkGrammar(selectedFile.content),
+            ]);
+          }
         }).catch(error => {
           if (!disposed) setLintErrors([{ type: 'index_error', reference: '', line: 1, message: `Reference checking could not load: ${String(error)}` }]);
         });
@@ -327,7 +335,10 @@ function Workspace() {
               <>
                 <ResizableHandle className="resize-handle" />
                 <ResizablePanel id="lint" defaultSize="260px" minSize="160px" maxSize="420px" groupResizeBehavior="preserve-pixel-size">
-                  <LintPanel errors={lintErrors} />
+                  <LintPanel
+                    errors={lintErrors}
+                    onJumpToLine={line => useEditorCommands.getState().commands?.navigate(line)}
+                  />
                 </ResizablePanel>
               </>
             )}
