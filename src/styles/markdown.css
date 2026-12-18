@@ -145,6 +145,13 @@
   color: #116329;
 }
 
+.md-preview mark {
+  padding: 0 0.15em;
+  border-radius: 2px;
+  background: var(--warning);
+  color: var(--bg-primary);
+}
+
 .md-preview .md-figure {
   margin: 1em 0;
   text-align: center;

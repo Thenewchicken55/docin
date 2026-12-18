@@ -126,12 +126,29 @@ describe('MarkdownEditor', () => {
     expect(screen.queryByText('No matches found.')).not.toBeInTheDocument();
   });
 
-  it('keeps following Markdown blocks separated when inserting a toolbar snippet', async () => {
+  it('keeps following Markdown blocks separated when inserting a ribbon snippet', async () => {
     const user = userEvent.setup();
     render(<StoreEditor />);
-    await user.click(screen.getByRole('button', { name: /^Insert/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'Table' }));
+    await user.click(screen.getByRole('tab', { name: 'Insert' }));
+    await user.click(screen.getByRole('button', { name: 'Table' }));
     expect(useWorkspaceStore.getState().files[0].content).toContain(`\n\n${mockFile.content}`);
+  });
+
+  it('applies text formatting and paragraph styles from the ribbon', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    act(() => view.dispatch({ selection: { anchor: 2, head: 7 } }));
+    await user.click(screen.getByRole('button', { name: 'Bold' }));
+    expect(view.state.doc.toString()).toContain('# **Hello** World');
+
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.line(3).from } }));
+    await user.selectOptions(screen.getByLabelText('Paragraph style'), 'heading1');
+    expect(view.state.doc.line(3).text).toBe('# This is a test file.');
+
+    await user.click(screen.getByRole('tab', { name: 'Insert' }));
+    await user.click(screen.getByRole('button', { name: 'Checklist' }));
+    expect(useWorkspaceStore.getState().files[0].content).toContain('- [ ] Task 1');
   });
 
   it('restores independent undo histories and selections after switching files', () => {

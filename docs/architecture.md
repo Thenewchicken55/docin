@@ -34,7 +34,7 @@ src/components/
     OutlinePanel.tsx        headings from the active document
     CompositionPanel.tsx    composition selection UI
     WorkspaceSidebar.tsx    thin wrapper around SidebarTabs
-  toolbar/                  CollapsibleToolbar + Insert/Image/Reference variants
+  toolbar/                  EditorRibbon (Home/Insert/References tabs), dialogs, legacy variants
   linting/LintPanel.tsx     list of broken/duplicate references
   modal/CompositionModal.tsx multi-file compose, copy, download
   modal/ProjectModal.tsx    project export/import dialog (zip or folder)
@@ -129,8 +129,14 @@ documents.
 
 ### Editing and saving
 
-- Editor modes are `edit | split | preview`, stored in the store and switched by the toolbar,
-  the View menu, and ⌘1/⌘2/⌘3.
+- Editor modes are `edit | split | preview`, stored in the store and switched by the ribbon
+  header, the View menu, and ⌘1/⌘2/⌘3.
+- Markdown documents show a Word-like ribbon above the panes. The Home tab has paragraph
+  styles (Normal, headings, quote, code block), inline text tools (bold, italic,
+  strikethrough, highlight, sub/superscript, inline code) and list/quote toggles; Insert has
+  snippets and image insertion; References opens the heading/figure pickers. Formatting is
+  applied to the active CodeMirror selection through pure helpers in
+  `lib/editor/markdownFormatting.ts`.
 - The source editor stays mounted but hidden in preview mode. A CodeMirror compartment
   applies font size, wrapping, line numbers and resolved theme without resetting undo or
   selection. Replacing the document externally updates its content and clears old undo
@@ -283,7 +289,7 @@ Undo history is deliberately not persisted. Desktop uses bundled assets, not a s
 | New document operation | `workspaceStore.ts` action, then call it from the component |
 | New menu command | `MenuBar.tsx` item + wire the prop through `App.tsx` |
 | New palette command | `CommandPalette.tsx` `Command.Group` item |
-| New Markdown insert | `features/markdown/snippets.ts` + `CollapsibleToolbar.tsx` |
+| New Markdown insert | `features/markdown/snippets.ts` + `EditorRibbon.tsx` |
 | New lint rule | `lib/linting/referenceParser.ts` (+ test next to it) |
 | New preview element | `lib/markdown/renderer.tsx` `components` map |
 | New global style | `src/styles/globals.css` in the matching section, using CSS variables |
