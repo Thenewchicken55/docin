@@ -5,7 +5,7 @@ use cap_std::fs::{Dir, OpenOptions};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
@@ -29,6 +29,7 @@ pub struct NativeWorkspace {
 
 pub struct Session {
   root: Dir,
+  root_path: PathBuf,
   token: String,
   baseline: BTreeMap<String, Vec<u8>>,
 }
@@ -281,12 +282,17 @@ fn scan_docs(
 }
 
 impl Session {
-  fn from_root(root: Dir) -> Self {
+  fn from_root(root: Dir, root_path: PathBuf) -> Self {
     Self {
       root,
+      root_path,
       token: Uuid::new_v4().to_string(),
       baseline: BTreeMap::new(),
     }
+  }
+
+  pub fn root_path(&self) -> &Path {
+    &self.root_path
   }
 }
 
@@ -620,6 +626,7 @@ impl Session {
     let baseline = validate_entries(entries)?;
     let session = Self {
       root,
+      root_path: path.to_path_buf(),
       token: Uuid::new_v4().to_string(),
       baseline,
     };
@@ -641,7 +648,7 @@ impl Session {
     root
       .create_dir("docs")
       .map_err(|e| err("Creating docs directory", e))?;
-    let mut session = Self::from_root(root);
+    let mut session = Self::from_root(root, path.to_path_buf());
     session.save_snapshot(snapshot)?;
     let workspace = session.workspace(Self::name(path)?);
     Ok((session, workspace))

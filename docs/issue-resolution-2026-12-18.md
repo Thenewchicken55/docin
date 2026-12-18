@@ -14,7 +14,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 | #10 | make the split panel scroll sync | Fixed in PR for issue #10: proportional scroll sync between source and preview in split mode |
 | #11 | inserting image with caption doesn't use markdig formats | Fixed in PR for issue #11: figure insertion now writes Markdig `^^^` figure blocks with the caption after the closing marker, accepted by the preview, linter and figure picker |
 | #12 | download composed | Fixed in PR for issue #12: rendered composition preview, delayed blob revoke so downloads complete, clearer image warning |
-| #13 | git integrations | Pending |
+| #13 | git integrations | Fixed in PR for issue #13: added desktop-only Git integration (Tauri commands scoped to the workspace session root for status, fetch and commit, plus a Git menu/dialog that saves unsaved workspace edits before committing; web builds keep no Git UI) |
 | #14 | WYSIWYG | Fixed in PR for issue #14: Preview mode is directly editable (contenteditable) with a DOM-to-Markdown serializer that syncs edits back to the source and preserves figures, callouts, tables, code blocks, Mermaid diagrams and local image paths |
 | #15 | confusing insert figure reference... | Fixed in PR for issue #15: clearer figure-reference dialog copy and empty state |
 | #16 | add spell check and grammar check | Fixed in PR for issue #16: enabled native spellcheck/autocorrect in the editor, added local grammar checker rules in the Problems panel with jump-to-line, and documented/tests |

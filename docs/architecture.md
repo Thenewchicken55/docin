@@ -38,6 +38,7 @@ src/components/
   linting/LintPanel.tsx     list of broken/duplicate references
   modal/CompositionModal.tsx multi-file compose, copy, download
   modal/ProjectModal.tsx    project export/import dialog (zip or folder)
+  modal/GitDialog.tsx       desktop-only Git status, fetch and commit dialog
 
 src/hooks/
   useKeyboardShortcuts.ts   global ⌘ shortcuts
@@ -55,6 +56,7 @@ src/lib/
   images/imageSupport.ts    figure entry + Markdown rendering
   images/assets.ts          image path/mime rules, src resolution, upload-to-store helpers
   images/references.ts      find/rewrite Markdown image destinations on rename/delete/move
+  git/desktopGit.ts         desktop-only Git status/fetch/commit store and IPC calls
   editor/mediaInsert.ts     paste/drop image insertion into the editor
   workspace/composition.ts  joins selected Markdown bodies and rebases document links
   project/format.ts         project.json schema, serialize/parse, path validation, merge
@@ -261,7 +263,7 @@ width cannot hold both control groups. A container query stacks source and previ
 
 ### Desktop layer
 
-`src-tauri/src/lib.rs` registers four commands available only to the main window:
+`src-tauri/src/lib.rs` registers commands available only to the main window:
 
 | Command | Behavior |
 | --- | --- |
@@ -269,12 +271,31 @@ width cannot hold both control groups. A container query stacks source and previ
 | `create_workspace_folder(entries)` | Picker creates an initial workspace without overwriting untracked documents |
 | `save_workspace(token, entries)` | Validates the session and external-change baseline before snapshot writes |
 | `import_project_folder()` | Native picker returns import entries without granting a save session |
+| `git_status()` | Reports branch/upstream/ahead/behind and changed paths scoped to the session root, or `is_repo: false` |
+| `git_fetch()` | Runs `git fetch --prune` for the session repository with terminal prompts disabled |
+| `git_commit(message)` | Saves nothing itself; stages and commits workspace-folder changes with `git add -A -- .` and `git commit -m <message> -- .`, returning the short hash and status |
 
 `cap-std`/`cap-fs-ext` confine operations to the chosen root; no arbitrary frontend absolute
 paths or generic filesystem permissions are exposed. Writes use exclusive temporary files,
 sync and atomic file replacement. Untracked files are not recursively deleted. Baseline
 checks reject detected external edits, but are not cross-process atomic compare-and-swap:
 an external writer racing after the last check can still conflict. Reopen after conflicts.
+
+### Desktop Git integration
+
+Git tools are desktop-only: `App.tsx` passes the Git menu action only when `isDesktop()` is
+true and renders `GitDialog` only in Tauri, so the web build has no Git menu or IPC surface.
+The dialog (`Git` → `Status, Fetch & Commit...`) reads status on open, shows branch,
+upstream, ahead/behind and changed files, and provides **Fetch** and **Commit changes**.
+
+Rust commands in `src-tauri/src/git.rs` use the active `Session` root path, invoke the `git`
+executable directly with argument arrays (never through a shell), set
+`GIT_TERMINAL_PROMPT=0` so missing credentials fail instead of prompting, and scope changes
+with pathspec `.` so commits include only files under the workspace folder. The frontend
+`commitGit` saves unsaved workspace edits through `saveWorkspace()` before invoking
+`git_commit`, so committed files match the editor state; if saving fails, no commit runs.
+Credentials are never read, stored or forwarded by Docin, and pushing is intentionally not
+exposed.
 
 Production CSP disallows inline/eval scripts, objects, frames and form submission; Tauri
 adds its generated script hashes/nonces. Inline styles remain necessary for CodeMirror,

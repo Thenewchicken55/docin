@@ -1,5 +1,7 @@
+mod git;
 mod workspace;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri_plugin_dialog::DialogExt;
 use workspace::{NativeWorkspace, ProjectFileEntry, Session};
@@ -12,6 +14,14 @@ fn main_window(window: &tauri::WebviewWindow) -> Result<(), String> {
     return Err("Workspace commands are only available to the main window".into());
   }
   Ok(())
+}
+
+fn workspace_root(state: &tauri::State<'_, WorkspaceState>) -> Result<PathBuf, String> {
+  let guard = state.0.lock().map_err(|e| e.to_string())?;
+  let session = guard
+    .as_ref()
+    .ok_or("Open a workspace folder before using Git.")?;
+  Ok(session.root_path().to_path_buf())
 }
 
 #[tauri::command]
@@ -93,6 +103,43 @@ async fn import_project_folder(
   .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn git_status(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+) -> Result<git::GitStatus, String> {
+  main_window(&window)?;
+  let root = workspace_root(&state)?;
+  tauri::async_runtime::spawn_blocking(move || git::status(&root))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn git_fetch(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+) -> Result<git::GitStatus, String> {
+  main_window(&window)?;
+  let root = workspace_root(&state)?;
+  tauri::async_runtime::spawn_blocking(move || git::fetch(&root))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn git_commit(
+  window: tauri::WebviewWindow,
+  state: tauri::State<'_, WorkspaceState>,
+  message: String,
+) -> Result<git::GitCommitResult, String> {
+  main_window(&window)?;
+  let root = workspace_root(&state)?;
+  tauri::async_runtime::spawn_blocking(move || git::commit(&root, &message))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -112,7 +159,10 @@ pub fn run() {
       open_workspace_folder,
       create_workspace_folder,
       save_workspace,
-      import_project_folder
+      import_project_folder,
+      git_status,
+      git_fetch,
+      git_commit
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
