@@ -177,9 +177,8 @@ mod tests {
 
   #[test]
   fn parses_porcelain_branch_and_changes() {
-    let status = parse_status(
-      "## main...origin/main [ahead 2, behind 1]\n M docs/intro.md\n?? docs/new.md\n",
-    );
+    let status =
+      parse_status("## main...origin/main [ahead 2, behind 1]\n M docs/intro.md\n?? docs/new.md\n");
     assert!(status.is_repo);
     assert_eq!(status.branch.as_deref(), Some("main"));
     assert_eq!(status.upstream.as_deref(), Some("origin/main"));

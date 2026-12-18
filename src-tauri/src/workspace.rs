@@ -182,9 +182,7 @@ fn read_bytes(dir: &Dir, name: &str) -> Result<Vec<u8>, String> {
     return Err(format!("{name} is not a regular file"));
   }
   let mut bytes = Vec::new();
-  file
-    .read_to_end(&mut bytes)
-    .map_err(|e| err(name, e))?;
+  file.read_to_end(&mut bytes).map_err(|e| err(name, e))?;
   Ok(bytes)
 }
 
@@ -518,7 +516,10 @@ mod tests {
     fs::write(docs.join("large.md"), &contents).unwrap();
     let (session, workspace) = Session::open(dir.path()).unwrap();
     assert_eq!(workspace.entries.len(), 1);
-    assert_eq!(session.baseline.get("docs/large.md").unwrap().len(), contents.len());
+    assert_eq!(
+      session.baseline.get("docs/large.md").unwrap().len(),
+      contents.len()
+    );
 
     let entries: Vec<_> = (0..501)
       .map(|i| entry(&format!("docs/{i}.md"), ""))

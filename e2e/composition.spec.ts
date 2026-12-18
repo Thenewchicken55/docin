@@ -29,7 +29,8 @@ test('all Markdown files produce identical preview, real clipboard text and down
   await expect(dialog.getByLabel('docs/empty.md (empty)')).toBeChecked();
   await expect(dialog).not.toContainText('docs/plain.txt');
   await expect(dialog.locator('.composed-preview h1').first()).toHaveText('Same');
-  await expect(dialog.locator('.composed-preview a').first()).toHaveAttribute('href', '#same-1');
+  const headingPrefix = await dialog.locator('.composed-preview [data-heading-prefix]').getAttribute('data-heading-prefix');
+  await expect(dialog.locator('.composed-preview a').first()).toHaveAttribute('href', `#${headingPrefix}same-1`);
   await dialog.getByRole('button', { name: 'Copy to Clipboard' }).click();
   await expect(dialog.getByRole('status')).toHaveText('Composition copied to clipboard.');
   // Windows clipboard text uses native CRLF line endings.
