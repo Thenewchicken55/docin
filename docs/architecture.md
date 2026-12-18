@@ -11,7 +11,8 @@ Docin is one web front end with three ways to run it:
 | Tests | jsdom via Vitest | `src/test-setup.ts` provides missing browser APIs |
 
 There is no application server or authentication. Remote Markdown images/links are intentional;
-the browser also fetches versioned application assets and service-worker updates.
+the browser also fetches versioned application assets and service-worker updates. Vercel
+hosting settings live in `vercel.json`; see [deployment.md](./deployment.md).
 
 ## Directory map
 
