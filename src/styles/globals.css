@@ -515,6 +515,32 @@ button {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  position: relative;
+}
+
+.editor-pane-toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 30;
+}
+
+.sidebar-reveal-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.sidebar-reveal-button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .editor-empty-state {

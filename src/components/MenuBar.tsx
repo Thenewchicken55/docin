@@ -12,6 +12,7 @@ type MenuBarProps = {
   onOpenFolder?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenCompose?: () => void;
+  sidebarVisible?: boolean;
   onToggleSidebar?: () => void;
   onImportProject?: () => void;
   onExportProject?: () => void;
@@ -26,6 +27,7 @@ export function MenuBar({
   onOpenFolder,
   onOpenCommandPalette,
   onOpenCompose,
+  sidebarVisible,
   onToggleSidebar,
   onImportProject,
   onExportProject,
@@ -83,7 +85,7 @@ export function MenuBar({
         { label: 'Preview Mode', shortcut: shortcutLabel('preview'), checked: markdownSelected && editorMode === 'preview', disabled: !markdownSelected, action: () => { setEditorMode('preview'); close(); } },
         { label: 'Split Mode', shortcut: shortcutLabel('split'), checked: markdownSelected && editorMode === 'split', disabled: !markdownSelected, action: () => { setEditorMode('split'); close(); } },
         { label: 'separator', separator: true, action: () => {} },
-        { label: 'Toggle Sidebar', shortcut: shortcutLabel('sidebar'), disabled: !onToggleSidebar, action: () => { onToggleSidebar?.(); close(); } },
+        { label: sidebarVisible === false ? 'Show Sidebar' : 'Hide Sidebar', shortcut: shortcutLabel('sidebar'), checked: sidebarVisible, disabled: !onToggleSidebar, action: () => { onToggleSidebar?.(); close(); } },
         { label: 'Toggle Line Numbers', action: () => { toggleLineNumbers(); close(); } },
         { label: 'Toggle Word Wrap', action: () => { toggleWordWrap(); close(); } },
         { label: 'separator', separator: true, action: () => {} },
