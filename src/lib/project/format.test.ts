@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_FILE_BYTES,
-  MAX_METADATA_BYTES,
-  MAX_PROJECT_FILES,
   ProjectImportError,
   isDocumentPath,
   isMarkdownPath,
@@ -161,30 +158,22 @@ describe('serializeProject / parseProject', () => {
     ])).toThrow(message);
   });
 
-  it('enforces the metadata limit in UTF-8 bytes rather than character count', () => {
-    const entry = metadata({ name: '\u00e9'.repeat(MAX_METADATA_BYTES / 2) });
-    expect(entry.text!.length).toBeLessThan(MAX_METADATA_BYTES);
-    expect(() => parseProject([entry])).toThrow(/project.json is larger than 1 MB/);
-  });
-
-  it('accepts a document at the byte limit and skips an oversized selected document', () => {
-    const content = '\u00e9'.repeat(MAX_FILE_BYTES / 2);
+  it('accepts large metadata and documents without size limits', () => {
+    const name = '\u00e9'.repeat(600_000);
+    const content = '\u00e9'.repeat(3_000_000);
     const parsed = parseProject([
-      metadata({
-        files: [{ path: 'docs/too-big.md' }, { path: 'docs/limit.md' }],
-        selectedPath: 'docs/too-big.md',
-      }),
-      { path: 'docs/too-big.md', text: `${content}a` },
-      { path: 'docs/limit.md', text: content },
+      metadata({ name, files: [{ path: 'docs/large.md' }], selectedPath: 'docs/large.md' }),
+      { path: 'docs/large.md', text: content },
     ]);
 
-    expect(parsed.files).toEqual([{ path: 'docs/limit.md', name: 'limit.md', content }]);
-    expect(parsed.selectedPath).toBe('docs/limit.md');
-    expect(parsed.warnings).toEqual(['docs/too-big.md is larger than 5 MB and was skipped.']);
+    expect(parsed.name).toBe(name);
+    expect(parsed.files).toEqual([{ path: 'docs/large.md', name: 'large.md', content }]);
+    expect(parsed.selectedPath).toBe('docs/large.md');
+    expect(parsed.warnings).toEqual([]);
   });
 
-  it('caps imports at the file limit in metadata order and repairs a skipped selection', () => {
-    const documents = Array.from({ length: MAX_PROJECT_FILES + 1 }, (_, index) => ({
+  it('imports every listed document with no file-count cap', () => {
+    const documents = Array.from({ length: 501 }, (_, index) => ({
       path: `docs/file-${index}.md`,
       text: `Document ${index}`,
     }));
@@ -192,16 +181,15 @@ describe('serializeProject / parseProject', () => {
     const parsed = parseProject([
       metadata({
         files: ordered.map(({ path }) => ({ path })),
-        selectedPath: ordered[MAX_PROJECT_FILES].path,
+        selectedPath: ordered[500].path,
       }),
       ...documents,
     ]);
 
-    expect(parsed.files.map(({ path }) => path)).toEqual(
-      ordered.slice(0, MAX_PROJECT_FILES).map(({ path }) => path)
-    );
-    expect(parsed.selectedPath).toBe(ordered[0].path);
-    expect(parsed.warnings).toEqual([`Only the first ${MAX_PROJECT_FILES} files were imported.`]);
+    expect(parsed.files).toHaveLength(501);
+    expect(parsed.files.map(({ path }) => path)).toEqual(ordered.map(({ path }) => path));
+    expect(parsed.selectedPath).toBe(ordered[500].path);
+    expect(parsed.warnings).toEqual([]);
   });
 
   it.each([[1, 10], [40, 32], [17.6, 18]])('normalises imported font size %s to %s without losing false settings', (fontSize, expected) => {

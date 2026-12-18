@@ -1,5 +1,5 @@
 import type { DocumentFile } from '../../types/workspace';
-import { isMarkdownPath, MAX_FILE_BYTES } from '../project/format';
+import { isMarkdownPath } from '../project/format';
 import { IMAGE_MIME_BY_EXTENSION, imageMimeForPath, isImagePath } from '../images/assets';
 
 /**
@@ -53,7 +53,7 @@ function normalizeImage(value: unknown, path: string): DocumentFile['image'] | u
   const expected = imageMimeForPath(path);
   const data = typeof value.data === 'string' ? value.data : '';
   if (!mime || mime !== expected || !Object.values(IMAGE_MIME_BY_EXTENSION).includes(mime)) return undefined;
-  if (!mime || !data || data.length > Math.ceil(MAX_FILE_BYTES / 3) * 4) return undefined;
+  if (!mime || !data) return undefined;
   try {
     atob(data);
   } catch {

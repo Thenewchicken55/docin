@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DocumentFile } from '../types/workspace';
 import { starterFiles } from '../lib/files/workspace';
-import { isMarkdownPath, MAX_FILE_BYTES, normalizeProjectPath, planFileMerge, PROJECT_FILES_PREFIX, stripRelativePrefix, type MergeResult, type ProjectSettings } from '../lib/project/format';
+import { isMarkdownPath, normalizeProjectPath, planFileMerge, PROJECT_FILES_PREFIX, stripRelativePrefix, type MergeResult, type ProjectSettings } from '../lib/project/format';
 import { allocateImagePath, imageMimeForPath, isImagePath, normalizeAssetPath, type PickedImage } from '../lib/images/assets';
 import { rewriteImagePathsForMovedDocument, rewriteImageReferences } from '../lib/images/references';
 import { createSafeStorage, PERSIST_KEY } from '../lib/persistence/storage';
@@ -149,9 +149,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       },
 
       addImageAsset: (image) => {
-        if (image.size > MAX_FILE_BYTES) {
-          return { ok: false, error: `Images are limited to ${MAX_FILE_BYTES / 1_000_000} MB.` };
-        }
         const path = allocateImagePath(image.name, get().files);
         const mime = path ? imageMimeForPath(path) : null;
         if (!path || !mime || mime !== image.mime) {

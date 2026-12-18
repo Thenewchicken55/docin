@@ -191,18 +191,6 @@ describe('isolated native identity migration fixture', () => {
       await clickAction('bad-older');
       await expectStatus(/older than this fixture supports/i);
       assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
-      await clickAction('bad-oversized');
-      await expectStatus(/bounded handoff size/i);
-      assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
-      await clickAction('bad-file-oversize');
-      await expectStatus(/per-file size limit/i);
-      assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
-      await clickAction('bad-file-count');
-      await expectStatus(/document count/i);
-      assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
-      await clickAction('bad-project-oversize');
-      await expectStatus(/project size limit/i);
-      assert.deepEqual(await getWorkspace(), expectedLegacyWorkspace());
       return;
     }
 

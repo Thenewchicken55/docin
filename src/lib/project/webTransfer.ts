@@ -1,10 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { exportBrowserProject } from '../files/browserWorkspace';
 import {
-  MAX_FILE_BYTES,
-  MAX_METADATA_BYTES,
-  MAX_PROJECT_BYTES,
-  MAX_PROJECT_ENTRIES,
   PROJECT_METADATA_FILE,
   ProjectImportError,
   isProjectEntryPath,
@@ -61,13 +57,8 @@ export async function readProjectDirectory(): Promise<ProjectFileEntry[] | null>
     throw error;
   }
   const entries: ProjectFileEntry[] = [];
-  let count = 0;
-  let total = 0;
   const visit = async (directory: DirectoryHandleLike, prefix: string) => {
     for await (const handle of directory.values()) {
-      if (++count > MAX_PROJECT_ENTRIES) {
-        throw new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`);
-      }
       if (!handle.name || /[/\\]/.test(handle.name) || handle.name === '.' || handle.name === '..') {
         throw new ProjectImportError('The selected folder contains an invalid entry name.');
       }
@@ -76,10 +67,6 @@ export async function readProjectDirectory(): Promise<ProjectFileEntry[] | null>
         if (path === 'docs' || prefix.startsWith('docs/')) await visit(handle, `${path}/`);
       } else if (isProjectEntryPath(path)) {
         const file = await handle.getFile();
-        const limit = path === PROJECT_METADATA_FILE ? MAX_METADATA_BYTES : MAX_FILE_BYTES;
-        if (file.size > limit) throw new ProjectImportError(`${path} exceeds the ${limit / 1_000_000} MB file limit.`);
-        total += file.size;
-        if (total > MAX_PROJECT_BYTES) throw new ProjectImportError('The project is larger than the 25 MB import limit.');
         if (normalizeProjectAssetPath(path)) {
           entries.push({ path, data: new Uint8Array(await file.arrayBuffer()) });
         } else {
@@ -136,27 +123,11 @@ export async function writeProjectToFolder(
 }
 
 export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {
-  if (file.size > MAX_PROJECT_BYTES) {
-    throw new ProjectImportError('The .zip archive is larger than the 25 MB import limit.');
-  }
   const data = new Uint8Array(await file.arrayBuffer());
-  const limit = MAX_FILE_BYTES + MAX_METADATA_BYTES;
-  let count = 0;
-  let expandedBytes = 0;
   let unzipped: Record<string, Uint8Array>;
   try {
     unzipped = unzipSync(data, {
-      filter: (entry) => {
-        if (++count > MAX_PROJECT_ENTRIES) {
-          throw new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`);
-        }
-        if (entry.originalSize > limit || !hasProjectExtension(entry.name)) return false;
-        expandedBytes += entry.originalSize;
-        if (expandedBytes > MAX_PROJECT_BYTES) {
-          throw new ProjectImportError('The expanded project is larger than the 25 MB import limit.');
-        }
-        return true;
-      },
+      filter: (entry) => hasProjectExtension(entry.name),
     });
   } catch (error) {
     if (error instanceof ProjectImportError) throw error;
@@ -174,23 +145,13 @@ export async function readProjectZip(file: File): Promise<ProjectFileEntry[]> {
 }
 
 export async function readProjectFolder(files: FileList | File[]): Promise<ProjectFileEntry[]> {
-  if (files.length > MAX_PROJECT_ENTRIES) {
-    throw new ProjectImportError(`The project contains more than ${MAX_PROJECT_ENTRIES} entries.`);
-  }
   const entries: ProjectFileEntry[] = [];
-  let expandedBytes = 0;
   for (const file of Array.from(files)) {
     const relative = file.webkitRelativePath || file.name;
     const segments = stripRelativePrefix(relative).split('/');
     const path = segments.length > 1 ? segments.slice(1).join('/') : relative;
     if (segments.some((segment) => segment === 'node_modules' || segment === '.git')) continue;
     if (!hasProjectExtension(path)) continue;
-    const isMetadata = path === PROJECT_METADATA_FILE;
-    if (file.size > (isMetadata ? MAX_METADATA_BYTES : MAX_FILE_BYTES)) continue;
-    expandedBytes += file.size;
-    if (expandedBytes > MAX_PROJECT_BYTES) {
-      throw new ProjectImportError('The project is larger than the 25 MB import limit.');
-    }
     if (normalizeProjectAssetPath(path)) {
       entries.push({ path, data: new Uint8Array(await file.arrayBuffer()) });
     } else {

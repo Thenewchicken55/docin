@@ -1,10 +1,4 @@
 import {
-  MAX_FILE_BYTES,
-  MAX_METADATA_BYTES,
-  MAX_PROJECT_BYTES,
-  MAX_PROJECT_ENTRIES,
-  MAX_PROJECT_FILES,
-  byteLength,
   normalizeProjectPath,
 } from '../src/lib/project/format';
 import {
@@ -17,7 +11,6 @@ const WORKSPACE_KEY = 'docin.native-migration.workspace';
 const STAGED_SNAPSHOT_KEY = 'docin.native-migration.staged-snapshot';
 const RECEIPT_KEY = 'docin.native-migration.receipt';
 const SNAPSHOT_SCHEMA_VERSION = 1;
-const MAX_SNAPSHOT_BYTES = MAX_PROJECT_BYTES + MAX_METADATA_BYTES;
 
 const legacyWorkspace = {
   files: [
@@ -113,10 +106,6 @@ function buildSnapshot(workspace: PersistedWorkspace): string {
 }
 
 function validateSnapshot(serialized: string): { workspace?: PersistedWorkspace; error?: string } {
-  if (byteLength(serialized) > MAX_SNAPSHOT_BYTES) {
-    return { error: 'Snapshot exceeds the bounded handoff size.' };
-  }
-
   let value: unknown;
   try {
     value = JSON.parse(serialized);
@@ -141,15 +130,11 @@ function validateSnapshot(serialized: string): { workspace?: PersistedWorkspace;
   }
 
   const files = value.workspace.files;
-  if (!Array.isArray(files) || files.length === 0 || files.length > MAX_PROJECT_FILES) {
-    return { error: 'Snapshot document count is outside the supported bounds.' };
-  }
-  if (files.length + 1 > MAX_PROJECT_ENTRIES) {
-    return { error: 'Snapshot entry count is outside the supported bounds.' };
+  if (!Array.isArray(files) || files.length === 0) {
+    return { error: 'Snapshot contains no documents.' };
   }
 
   const paths = new Set<string>();
-  let totalFileBytes = 0;
   for (const file of files) {
     if (!isRecord(file) || typeof file.path !== 'string' || typeof file.content !== 'string') {
       return { error: 'Snapshot contains a malformed document.' };
@@ -157,12 +142,6 @@ function validateSnapshot(serialized: string): { workspace?: PersistedWorkspace;
     const path = normalizeProjectPath(file.path);
     if (!path || path !== file.path || paths.has(path)) {
       return { error: 'Snapshot contains an invalid or duplicate document path.' };
-    }
-    const size = byteLength(file.content);
-    if (size > MAX_FILE_BYTES) return { error: `${path} exceeds the per-file size limit.` };
-    totalFileBytes += size;
-    if (totalFileBytes > MAX_PROJECT_BYTES) {
-      return { error: 'Snapshot documents exceed the project size limit.' };
     }
     paths.add(path);
   }
@@ -300,43 +279,6 @@ async function handleAction(action: string): Promise<void> {
     await importSnapshot('{"schemaVersion":');
   } else if (action === 'bad-older') {
     await importSnapshot(JSON.stringify({ schemaVersion: 0 }));
-  } else if (action === 'bad-oversized') {
-    await importSnapshot('x'.repeat(MAX_SNAPSHOT_BYTES + 1));
-  } else if (action === 'bad-file-oversize') {
-    await importSnapshot(
-      buildSnapshot({
-        ...normalizeWorkspace(legacyWorkspace),
-        files: [
-          {
-            path: 'docs/oversized.md',
-            name: 'oversized.md',
-            content: 'x'.repeat(MAX_FILE_BYTES + 1),
-          },
-        ],
-      } as PersistedWorkspace),
-    );
-  } else if (action === 'bad-file-count') {
-    await importSnapshot(
-      buildSnapshot({
-        ...normalizeWorkspace(legacyWorkspace),
-        files: Array.from({ length: MAX_PROJECT_FILES + 1 }, (_, index) => ({
-          path: `docs/document-${index}.md`,
-          name: `document-${index}.md`,
-          content: 'synthetic',
-        })),
-      } as PersistedWorkspace),
-    );
-  } else if (action === 'bad-project-oversize') {
-    await importSnapshot(
-      buildSnapshot({
-        ...normalizeWorkspace(legacyWorkspace),
-        files: Array.from({ length: 6 }, (_, index) => ({
-          path: `docs/large-${index}.md`,
-          name: `large-${index}.md`,
-          content: 'x'.repeat(4_300_000),
-        })),
-      } as PersistedWorkspace),
-    );
   }
 }
 
