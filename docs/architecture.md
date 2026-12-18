@@ -215,13 +215,13 @@ File → Export Project… / Import Project…, or the palette's "Project" group
 A project folder is `project.json` plus `docs/**/*.md`. `project.json` carries the schema
 version, project name, ordered file list, `selectedPath` and editor settings; file contents
 live only in the Markdown files. Paths are validated (`docs/` only, no absolute paths, no
-`..`) and size/count limits applied (1 MB metadata, 5 MB per file, 500 files). Import transports
-also reject more than 2,000 entries or more than 25 MB of accepted expanded content; ZIP input
-itself is capped at 25 MB before reading. Archive counts include ignored entries, and expansion
-is accounted before each decompression allocation. Limit errors reject the import without
-replacing the workspace. Desktop uses a Rust-owned directory picker; web feature-detects
-directory inputs and explains when unavailable. Native folders may omit metadata or contain
-an empty `docs/`; all valid documents are retained even if a metadata roster is stale.
+`..`). There are no artificial size or count limits for projects, archives, documents or image
+assets; the browser and native transports read and write whatever the user selects. Structural
+checks still reject invalid paths, duplicate entries and malformed `project.json`, and those
+errors reject the import without replacing the workspace. Desktop uses a Rust-owned directory
+picker; web feature-detects directory inputs and explains when unavailable. Native folders may
+omit metadata or contain an empty `docs/`; all valid documents are retained even if a metadata
+roster is stale.
 
 ### Supported viewport and pane sizing
 

@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MAX_PROJECT_ENTRIES } from '../src/lib/project/format';
 import { chooseMenuItem, expectDialogOnTop, openMenu, startFresh } from './helpers';
 
 const zipInput = 'input[accept=".zip,application/zip"]';
@@ -140,22 +139,6 @@ test.describe('project import', () => {
     });
   }
 
-  test('rejects excessive archive entries without changing the current workspace', async ({ page }) => {
-    const previous = await page.locator('.tree-name').allTextContents();
-    await openMenu(page, 'File');
-    await chooseMenuItem(page, /Import Project/);
-    await page.locator(zipInput).setInputFiles({
-      name: 'too-many.zip',
-      mimeType: 'application/zip',
-      buffer: projectZip(Object.fromEntries(
-        Array.from({ length: MAX_PROJECT_ENTRIES + 1 }, (_, index) => [`ignored/${index}.bin`, ''])
-      )),
-    });
-
-    await expect(page.getByRole('alert')).toContainText(`more than ${MAX_PROJECT_ENTRIES} entries`);
-    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
-    await expect(page.locator('.tree-name')).toHaveText(previous);
-  });
 
   test('replaces the workspace from a zip', async ({ page }) => {
     await openMenu(page, 'File');

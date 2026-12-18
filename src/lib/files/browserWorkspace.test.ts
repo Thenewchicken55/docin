@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cancelBrowserOverwrite, clearBrowserWorkspace, exportBrowserProject, saveBrowserWorkspace } from './browserWorkspace';
-import { MAX_FILE_BYTES, serializeProject, type ProjectFileEntry } from '../project/format';
+import { serializeProject, type ProjectFileEntry } from '../project/format';
 import type { DirectoryHandleLike, FileHandleLike } from '../project/webTransfer';
 
 function snapshot(documents: Record<string, string>): ProjectFileEntry[] {
@@ -243,10 +243,11 @@ describe('browser project folder saves', () => {
     await expect(saveBrowserWorkspace(entries, [], 3, { confirmOverwrite: true })).rejects.toThrow(/confirmation expired/);
   });
 
-  it('rejects oversized snapshots before opening a picker or creating files', async () => {
+  it('writes large snapshots without a size limit', async () => {
     const disk = folder();
-    await expect(saveBrowserWorkspace(snapshot({ 'docs/a.md': 'x'.repeat(MAX_FILE_BYTES + 1) }), [], 1)).rejects.toThrow(/size limit/);
-    expect(disk.picker).not.toHaveBeenCalled();
-    expect(disk.writes).toEqual([]);
+    const entries = snapshot({ 'docs/a.md': 'x'.repeat(6_000_000) });
+    expect((await saveBrowserWorkspace(entries, [], 1)).status).toBe('written');
+    expect(disk.picker).toHaveBeenCalled();
+    expect(disk.writes).toContain('docs/a.md');
   });
 });

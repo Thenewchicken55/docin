@@ -5,12 +5,6 @@ import { base64ToBytes, bytesToBase64, imageMimeForPath, isImagePath, normalizeA
 export const PROJECT_METADATA_FILE = 'project.json';
 export const PROJECT_SCHEMA_VERSION = 1;
 export const PROJECT_FILES_PREFIX = 'docs/';
-export const MAX_METADATA_BYTES = 1_000_000;
-export const MAX_FILE_BYTES = 5_000_000;
-export const MAX_PROJECT_FILES = 500;
-export const MAX_PROJECT_ASSETS = 500;
-export const MAX_PROJECT_BYTES = 25_000_000;
-export const MAX_PROJECT_ENTRIES = 2_000;
 
 const MARKDOWN_EXTENSIONS = ['.md', '.markdown'];
 
@@ -206,10 +200,6 @@ export function parseProject(
   if (metadataText === undefined) {
     throw new ProjectImportError('Not a Docin project: project.json is missing from the folder.');
   }
-  if (byteLength(metadataText) > MAX_METADATA_BYTES) {
-    throw new ProjectImportError('project.json is larger than 1 MB, which is not a Docin project file.');
-  }
-
   let raw: unknown;
   try {
     raw = JSON.parse(metadataText);
@@ -262,7 +252,6 @@ export function parseProject(
   const files: DocumentFile[] = [];
   const accepted = new Set<string>();
   let documentCount = 0;
-  let assetCount = 0;
   for (const path of orderedPaths) {
     if (accepted.has(path)) continue;
     const isAsset = assets.has(path);
@@ -276,22 +265,8 @@ export function parseProject(
       warnings.push(`${path} is listed in project.json but missing from the folder.`);
       continue;
     }
-    const size = isAsset ? data!.byteLength : byteLength(text!);
-    if (size > MAX_FILE_BYTES) {
-      warnings.push(`${path} is larger than 5 MB and was skipped.`);
-      continue;
-    }
-    if (isAsset ? assetCount >= MAX_PROJECT_ASSETS : documentCount >= MAX_PROJECT_FILES) {
-      warnings.push(
-        isAsset
-          ? `Only the first ${MAX_PROJECT_ASSETS} images were imported.`
-          : `Only the first ${MAX_PROJECT_FILES} files were imported.`
-      );
-      break;
-    }
     accepted.add(path);
     if (isAsset) {
-      assetCount += 1;
       const mime = imageMimeForPath(path);
       if (mime) {
         files.push({

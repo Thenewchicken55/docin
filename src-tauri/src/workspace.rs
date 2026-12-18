@@ -8,12 +8,6 @@ use std::io::{Read, Write};
 use std::path::Path;
 use uuid::Uuid;
 
-const MAX_METADATA: usize = 1_000_000;
-const MAX_FILE: usize = 5_000_000;
-const MAX_FILES: usize = 500;
-const MAX_ASSETS: usize = 500;
-const MAX_BYTES: usize = 25_000_000;
-const MAX_ENTRIES: usize = 2_000;
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -146,15 +140,9 @@ fn entry_bytes(entry: &ProjectFileEntry) -> Result<Vec<u8>, String> {
 }
 
 fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, Vec<u8>>, String> {
-  if entries.len() > MAX_ENTRIES {
-    return Err("Project has too many files".into());
-  }
   let mut result = BTreeMap::new();
   let mut aliases = HashSet::new();
   let mut components = BTreeMap::<String, String>::new();
-  let mut bytes = 0usize;
-  let mut documents = 0usize;
-  let mut assets = 0usize;
   for entry in entries {
     validate_path(&entry.path)?;
     let segments: Vec<_> = entry.path.split('/').collect();
@@ -167,37 +155,7 @@ fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, V
         }
       }
     }
-    if components.len() > MAX_ENTRIES + 1 {
-      return Err("Project has too many directory entries".into());
-    }
     let payload = entry_bytes(&entry)?;
-    let limit = if entry.path == "project.json" {
-      MAX_METADATA
-    } else {
-      MAX_FILE
-    };
-    if payload.len() > limit {
-      return Err(format!("{} exceeds its size limit", entry.path));
-    }
-    if entry.path != "project.json" {
-      if image(&entry.path) {
-        assets += 1;
-        if assets > MAX_ASSETS {
-          return Err("Project has too many images".into());
-        }
-      } else {
-        documents += 1;
-        if documents > MAX_FILES {
-          return Err("Project has too many documents".into());
-        }
-      }
-    }
-    bytes = bytes
-      .checked_add(payload.len())
-      .ok_or("Project is too large")?;
-    if bytes > MAX_BYTES {
-      return Err("Project exceeds the aggregate size limit".into());
-    }
     if entry.path == "project.json" {
       let text = String::from_utf8(payload.clone())
         .map_err(|e| format!("project.json is not UTF-8: {e}"))?;
@@ -215,7 +173,7 @@ fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, V
   Ok(result)
 }
 
-fn read_bytes(dir: &Dir, name: &str, limit: usize) -> Result<Vec<u8>, String> {
+fn read_bytes(dir: &Dir, name: &str) -> Result<Vec<u8>, String> {
   let mut options = OpenOptions::new();
   options.read(true).follow(FollowSymlinks::No);
   let file = dir.open_with(name, &options).map_err(|e| err(name, e))?;
@@ -224,17 +182,13 @@ fn read_bytes(dir: &Dir, name: &str, limit: usize) -> Result<Vec<u8>, String> {
   }
   let mut bytes = Vec::new();
   file
-    .take((limit + 1) as u64)
     .read_to_end(&mut bytes)
     .map_err(|e| err(name, e))?;
-  if bytes.len() > limit {
-    return Err(format!("{name} exceeds its size limit"));
-  }
   Ok(bytes)
 }
 
-fn read_file(dir: &Dir, name: &str, limit: usize) -> Result<String, String> {
-  let bytes = read_bytes(dir, name, limit)?;
+fn read_file(dir: &Dir, name: &str) -> Result<String, String> {
+  let bytes = read_bytes(dir, name)?;
   String::from_utf8(bytes).map_err(|e| err(&format!("{name} is not UTF-8"), e))
 }
 
@@ -281,8 +235,6 @@ fn scan_docs(
   dir: &Dir,
   prefix: &str,
   output: &mut Vec<ProjectFileEntry>,
-  count: &mut usize,
-  bytes: &mut usize,
   depth: usize,
 ) -> Result<(), String> {
   if depth > 64 {
@@ -290,10 +242,6 @@ fn scan_docs(
   }
   for item in dir.entries().map_err(|e| err("Reading docs", e))? {
     let item = item.map_err(|e| err("Reading docs entry", e))?;
-    *count += 1;
-    if *count > MAX_ENTRIES {
-      return Err("Project has too many directory entries".into());
-    }
     let name = item
       .file_name()
       .into_string()
@@ -308,38 +256,25 @@ fn scan_docs(
         return Err(format!("Invalid directory name: {path}"));
       }
       let child = dir.open_dir_nofollow(&name).map_err(|e| err(&path, e))?;
-      scan_docs(&child, &path, output, count, bytes, depth + 1)?;
+      scan_docs(&child, &path, output, depth + 1)?;
     } else if document(&name) || image(&name) {
       validate_path(&path)?;
       let entry = if image(&name) {
-        let payload = read_bytes(dir, &name, MAX_FILE)?;
-        *bytes += payload.len();
+        let payload = read_bytes(dir, &name)?;
         ProjectFileEntry {
           path,
           text: None,
           data: Some(BASE64.encode(payload)),
         }
       } else {
-        let text = read_file(dir, &name, MAX_FILE)?;
-        *bytes += text.len();
+        let text = read_file(dir, &name)?;
         ProjectFileEntry {
           path,
           text: Some(text),
           data: None,
         }
       };
-      if *bytes > MAX_BYTES {
-        return Err("Project exceeds the aggregate size limit".into());
-      }
       output.push(entry);
-      let documents = output
-        .iter()
-        .filter(|e| e.path != "project.json" && !image(&e.path))
-        .count();
-      let assets = output.iter().filter(|e| image(&e.path)).count();
-      if documents > MAX_FILES || assets > MAX_ASSETS {
-        return Err("Project has too many files".into());
-      }
     }
   }
   Ok(())
@@ -556,7 +491,7 @@ mod tests {
   }
 
   #[test]
-  fn invalid_utf8_metadata_and_limits_reject_entire_open() {
+  fn invalid_utf8_and_metadata_reject_entire_open() {
     let dir = folder();
     fs::create_dir(dir.path().join("docs")).unwrap();
     fs::write(dir.path().join("docs/a.md"), [0xff]).unwrap();
@@ -566,34 +501,23 @@ mod tests {
     assert!(Session::open(dir.path()).is_err());
     fs::write(dir.path().join("project.json"), "{").unwrap();
     assert!(Session::open(dir.path()).is_err());
-    fs::remove_file(dir.path().join("project.json")).unwrap();
-    fs::write(dir.path().join("docs/a.md"), vec![b'x'; MAX_FILE + 1]).unwrap();
-    assert!(Session::open(dir.path()).is_err());
-    assert!(validate_entries(
-      (0..501)
-        .map(|i| entry(&format!("docs/{i}.md"), ""))
-        .collect()
-    )
-    .is_err());
   }
 
   #[test]
-  fn aggregate_and_directory_entry_limits_are_enforced() {
+  fn large_projects_are_accepted_without_size_or_count_limits() {
     let dir = folder();
     let docs = dir.path().join("docs");
     fs::create_dir(&docs).unwrap();
-    let contents = vec![b'x'; 4_200_000];
-    for i in 0..6 {
-      fs::write(docs.join(format!("{i}.md")), &contents).unwrap();
-    }
-    assert!(Session::open(dir.path()).is_err());
-    for i in 0..6 {
-      fs::remove_file(docs.join(format!("{i}.md"))).unwrap();
-    }
-    for i in 0..=MAX_ENTRIES {
-      fs::write(docs.join(format!("{i}.bin")), "").unwrap();
-    }
-    assert!(Session::open(dir.path()).is_err());
+    let contents = vec![b'x'; 5_100_000];
+    fs::write(docs.join("large.md"), &contents).unwrap();
+    let (session, workspace) = Session::open(dir.path()).unwrap();
+    assert_eq!(workspace.entries.len(), 1);
+    assert_eq!(session.baseline.get("docs/large.md").unwrap().len(), contents.len());
+
+    let entries: Vec<_> = (0..501)
+      .map(|i| entry(&format!("docs/{i}.md"), ""))
+      .collect();
+    assert_eq!(validate_entries(entries).unwrap().len(), 501);
   }
 
   #[test]
@@ -682,7 +606,7 @@ impl Session {
     if exact_name(&root, "project.json")? {
       entries.push(ProjectFileEntry {
         path: "project.json".into(),
-        text: Some(read_file(&root, "project.json", MAX_METADATA)?),
+        text: Some(read_file(&root, "project.json")?),
         data: None,
       });
     }
@@ -692,12 +616,7 @@ impl Session {
     let docs = root
       .open_dir_nofollow("docs")
       .map_err(|e| err("Opening docs directory", e))?;
-    let mut count = entries.len();
-    let mut bytes = entries
-      .iter()
-      .map(|e| e.text.as_ref().map_or(0, |t| t.len()))
-      .sum();
-    scan_docs(&docs, "docs", &mut entries, &mut count, &mut bytes, 0)?;
+    scan_docs(&docs, "docs", &mut entries, 0)?;
     let baseline = validate_entries(entries)?;
     let session = Self {
       root,
@@ -770,12 +689,7 @@ impl Session {
     if !exact_name(&parent, &name)? {
       return Err(format!("External change detected: {path} is missing"));
     }
-    let limit = if path == "project.json" {
-      MAX_METADATA
-    } else {
-      MAX_FILE
-    };
-    let current = read_bytes(&parent, &name, limit)?;
+    let current = read_bytes(&parent, &name)?;
     if current != expected {
       return Err(format!("External change detected: {path}"));
     }

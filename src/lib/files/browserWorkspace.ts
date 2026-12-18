@@ -1,6 +1,5 @@
 import { strToU8 } from 'fflate';
 import {
-  MAX_FILE_BYTES, MAX_METADATA_BYTES, MAX_PROJECT_ASSETS, MAX_PROJECT_BYTES, MAX_PROJECT_FILES,
   PROJECT_METADATA_FILE, normalizeProjectAssetPath, normalizeProjectPath, parseProject,
   type ProjectFileEntry,
 } from '../project/format';
@@ -58,8 +57,6 @@ async function readAt(root: DirectoryHandleLike, path: string): Promise<Uint8Arr
     const directory = await directoryAt(root, segments.slice(0, -1));
     const handle = await directory.getFileHandle(segments[segments.length - 1]);
     const file = await handle.getFile();
-    const limit = path === PROJECT_METADATA_FILE ? MAX_METADATA_BYTES : MAX_FILE_BYTES;
-    if (file.size > limit) throw new Error(`${path} exceeds the ${limit / 1_000_000} MB file limit.`);
     return new Uint8Array(await file.arrayBuffer());
   } catch (error) {
     if (isMissing(error)) return null;
@@ -73,7 +70,6 @@ async function remember(session: FolderSession, path: string) {
   const bytes = await readAt(session.root, path);
   session.baseline.set(path, bytes);
   session.baselineBytes += bytes?.length ?? 0;
-  if (session.baselineBytes > MAX_PROJECT_BYTES) throw new Error('The existing project exceeds the 25 MB project limit.');
   return bytes;
 }
 
@@ -86,10 +82,7 @@ function entryFromBytes(path: string, bytes: Uint8Array): ProjectFileEntry {
 }
 
 function validateEntries(entries: ProjectFileEntry[]) {
-  let documents = 0;
-  let assets = 0;
   const seen = new Set<string>();
-  let total = 0;
   for (const entry of entries) {
     const valid =
       entry.path === PROJECT_METADATA_FILE ||
@@ -98,19 +91,8 @@ function validateEntries(entries: ProjectFileEntry[]) {
     if (!valid) throw new Error(`Unsupported project path: ${entry.path}`);
     if (seen.has(entry.path)) throw new Error(`Duplicate project path: ${entry.path}`);
     seen.add(entry.path);
-    const isAsset = isAssetPath(entry.path);
-    if (isAsset) assets += 1;
-    else if (entry.path !== PROJECT_METADATA_FILE) documents += 1;
-    const size = entryBytes(entry).length;
-    if (size > (entry.path === PROJECT_METADATA_FILE ? MAX_METADATA_BYTES : MAX_FILE_BYTES)) {
-      throw new Error(`${entry.path} exceeds its project file size limit.`);
-    }
-    total += size;
   }
-  if (documents > MAX_PROJECT_FILES) throw new Error('The project exceeds the 500 document limit.');
-  if (assets > MAX_PROJECT_ASSETS) throw new Error('The project exceeds the 500 image limit.');
   if (!seen.has(PROJECT_METADATA_FILE)) throw new Error('The project snapshot is missing project.json.');
-  if (total > MAX_PROJECT_BYTES) throw new Error('The project exceeds the 25 MB project limit.');
 }
 
 async function prepare(root: DirectoryHandleLike, revision: number, entries: ProjectFileEntry[]) {
@@ -121,7 +103,7 @@ async function prepare(root: DirectoryHandleLike, revision: number, entries: Pro
     try { value = JSON.parse(entryText(metadata)); }
     catch (cause) { throw new Error('The folder already contains an invalid project.json. Choose another folder; it was not overwritten.', { cause }); }
     if (!value || typeof value !== 'object' || !('app' in value) || value.app !== 'docin'
-      || !('files' in value) || !Array.isArray(value.files) || value.files.length > MAX_PROJECT_FILES + MAX_PROJECT_ASSETS) {
+      || !('files' in value) || !Array.isArray(value.files)) {
       throw new Error('The existing project.json is not a recognized Docin project. Choose another folder.');
     }
     const existing: ProjectFileEntry[] = [{ path: PROJECT_METADATA_FILE, text: entryText(metadata) }];

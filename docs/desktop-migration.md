@@ -39,12 +39,12 @@ launched again to verify persisted state. The proposed-ID build is then launched
 that it starts without the legacy fixture's workspace. The workflow tests a versioned,
 app-owned JSON snapshot handoff in the fixture; it does not copy opaque Chromium or WebKit
 profile directories. The snapshot decoder uses the production `normalizeWorkspace`
-normalizer and separately enforces project, document-count, per-file, and total snapshot
-size limits from `src/lib/project/format.ts`.
+normalizer plus structural checks for snapshot version, document paths and duplicates. It does
+not impose size or count limits.
 
 The synthetic data checks Markdown and `.txt` documents, unsaved content, selected document,
 theme and editor preferences, composition, dirty paths, and pending deletions. Additional
-cases cover malformed, older, and oversized payloads; a pre-existing proposed-ID workspace;
+cases cover malformed and older payloads; a pre-existing proposed-ID workspace;
 interruption during staging and commit; retry and idempotency; and an unchanged legacy copy
 after the proposed-ID handoff. The current workflow artifacts include scenario results,
 platform, commit, executable and frontend hashes, configuration hashes, and a recovery note.
