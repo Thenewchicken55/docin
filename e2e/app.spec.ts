@@ -126,7 +126,7 @@ test.describe('app shell', () => {
 
   test('View menu toggles the sidebar', async ({ page }) => {
     await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Toggle Sidebar' }).click();
+    await page.getByRole('menuitem', { name: 'Hide Sidebar' }).click();
     await expect(page.locator('.sidebar')).toHaveCount(0);
   });
 
