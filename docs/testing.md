@@ -101,7 +101,7 @@ Store:
 | --- | --- |
 | `src/store/workspaceStore.test.ts` | file CRUD, composition, per-file dirty state, in-flight snapshot acknowledgement |
 | `src/lib/files/browserWorkspace.test.ts` | whole-project writes, denied permission renewal, external changes during confirmation, metadata failure/retry and tracked-only deletion |
-| `src/lib/files/desktopWorkspace.test.ts` | picker cancellation, native write failures, stale revisions, empty folders, unlisted documents |
+| `src/lib/files/desktopWorkspace.test.ts` | picker cancellation, native write failures, external-change reload and retry, stale revisions, empty folders, unlisted documents |
 
 Components:
 

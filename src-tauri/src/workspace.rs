@@ -292,6 +292,25 @@ impl Session {
   pub fn root_path(&self) -> &Path {
     &self.root_path
   }
+
+  fn read_baseline(root: &Dir) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mut entries = Vec::new();
+    if exact_name(root, "project.json")? {
+      entries.push(ProjectFileEntry {
+        path: "project.json".into(),
+        text: Some(read_file(root, "project.json")?),
+        data: None,
+      });
+    }
+    if !exact_name(root, "docs")? {
+      return Err("This folder has no docs directory. Create a workspace folder instead.".into());
+    }
+    let docs = root
+      .open_dir_nofollow("docs")
+      .map_err(|e| err("Opening docs directory", e))?;
+    scan_docs(&docs, "docs", &mut entries, 0)?;
+    validate_entries(entries)
+  }
 }
 
 #[cfg(test)]
@@ -469,6 +488,54 @@ mod tests {
   }
 
   #[test]
+  fn save_adopts_external_modification_and_deletion_already_in_snapshot() {
+    let dir = folder();
+    let (mut session, workspace) = Session::create(
+      dir.path(),
+      vec![entry("docs/a.md", "original"), entry("docs/gone.md", "old")],
+    )
+    .unwrap();
+    fs::write(dir.path().join("docs/a.md"), "external").unwrap();
+    fs::remove_file(dir.path().join("docs/gone.md")).unwrap();
+    fs::write(dir.path().join("docs/new.md"), "created outside").unwrap();
+    let refreshed = session.snapshot_with_token(&workspace.token).unwrap();
+    assert_eq!(refreshed.entries.len(), 2);
+    session
+      .save_with_token(
+        &workspace.token,
+        vec![
+          entry("docs/a.md", "external"),
+          entry("docs/new.md", "created outside"),
+        ],
+      )
+      .unwrap();
+    assert_eq!(
+      fs::read_to_string(dir.path().join("docs/a.md")).unwrap(),
+      "external"
+    );
+    assert_eq!(
+      fs::read_to_string(dir.path().join("docs/new.md")).unwrap(),
+      "created outside"
+    );
+    assert!(!dir.path().join("docs/gone.md").exists());
+  }
+
+  #[test]
+  fn save_keeps_rejecting_dirty_external_conflicts() {
+    let dir = folder();
+    let (mut session, workspace) =
+      Session::create(dir.path(), vec![entry("docs/a.md", "original")]).unwrap();
+    fs::write(dir.path().join("docs/a.md"), "external").unwrap();
+    assert!(session
+      .save_with_token(&workspace.token, vec![entry("docs/a.md", "local edit")])
+      .is_err());
+    assert_eq!(
+      fs::read_to_string(dir.path().join("docs/a.md")).unwrap(),
+      "external"
+    );
+  }
+
+  #[test]
   fn failed_partial_save_updates_baseline_for_retry() {
     let dir = folder();
     let (mut session, workspace) = Session::create(dir.path(), vec![]).unwrap();
@@ -609,22 +676,7 @@ impl Session {
 
   pub fn open(path: &Path) -> Result<(Self, NativeWorkspace), String> {
     let root = Self::open_root(path)?;
-    let mut entries = Vec::new();
-    if exact_name(&root, "project.json")? {
-      entries.push(ProjectFileEntry {
-        path: "project.json".into(),
-        text: Some(read_file(&root, "project.json")?),
-        data: None,
-      });
-    }
-    if !exact_name(&root, "docs")? {
-      return Err("This folder has no docs directory. Create a workspace folder instead.".into());
-    }
-    let docs = root
-      .open_dir_nofollow("docs")
-      .map_err(|e| err("Opening docs directory", e))?;
-    scan_docs(&docs, "docs", &mut entries, 0)?;
-    let baseline = validate_entries(entries)?;
+    let baseline = Self::read_baseline(&root)?;
     let session = Self {
       root,
       root_path: path.to_path_buf(),
@@ -656,11 +708,18 @@ impl Session {
   }
 
   fn workspace(&self, name: String) -> NativeWorkspace {
+    Self::workspace_from(&self.baseline, self.token.clone(), name)
+  }
+
+  fn workspace_from(
+    baseline: &BTreeMap<String, Vec<u8>>,
+    token: String,
+    name: String,
+  ) -> NativeWorkspace {
     NativeWorkspace {
-      token: self.token.clone(),
+      token,
       name,
-      entries: self
-        .baseline
+      entries: baseline
         .iter()
         .map(|(path, bytes)| {
           if image(path) {
@@ -679,6 +738,18 @@ impl Session {
         })
         .collect(),
     }
+  }
+
+  pub fn snapshot_with_token(&self, token: &str) -> Result<NativeWorkspace, String> {
+    if token != self.token {
+      return Err("This workspace session is no longer active".into());
+    }
+    let baseline = Self::read_baseline(&self.root)?;
+    Ok(Self::workspace_from(
+      &baseline,
+      self.token.clone(),
+      Self::name(&self.root_path)?,
+    ))
   }
 
   pub fn save_with_token(
@@ -704,10 +775,67 @@ impl Session {
     Ok(())
   }
 
-  fn save_snapshot(&mut self, snapshot: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
-    for (path, bytes) in &self.baseline {
-      self.verify(path, bytes)?;
+  fn current_file(&self, path: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut parts: Vec<_> = path.split('/').collect();
+    let name = parts.pop().ok_or("Missing filename")?;
+    let mut dir = self
+      .root
+      .try_clone()
+      .map_err(|e| err("Cloning folder handle", e))?;
+    for part in parts {
+      if !exact_name(&dir, part)? {
+        return Ok(None);
+      }
+      dir = dir
+        .open_dir_nofollow(part)
+        .map_err(|e| err(&format!("Opening directory {part}"), e))?;
     }
+    if !exact_name(&dir, name)? {
+      return Ok(None);
+    }
+    read_bytes(&dir, name).map(Some)
+  }
+
+  fn reconcile_external(&mut self, snapshot: &BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    let baseline = self.baseline.clone();
+    for (path, expected) in &baseline {
+      if !path.starts_with("docs/") {
+        self.verify(path, expected)?;
+        continue;
+      }
+      let current = self.current_file(path)?;
+      if current.as_deref() == Some(expected.as_slice()) {
+        continue;
+      }
+      match current {
+        Some(bytes) if snapshot.get(path) == Some(&bytes) => {
+          self.baseline.insert(path.clone(), bytes);
+        }
+        Some(_) => return Err(format!("External change detected: {path}")),
+        None if snapshot.contains_key(path) => {
+          return Err(format!("External change detected: {path} is missing"));
+        }
+        None => {
+          self.baseline.remove(path);
+        }
+      }
+    }
+    let baseline = self.baseline.clone();
+    for (path, bytes) in snapshot {
+      if !path.starts_with("docs/") || baseline.contains_key(path) {
+        continue;
+      }
+      if let Some(current) = self.current_file(path)? {
+        if current == *bytes {
+          self.baseline.insert(path.clone(), current);
+        }
+      }
+    }
+    Ok(())
+  }
+
+  fn save_snapshot(&mut self, snapshot: BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    self.reconcile_external(&snapshot)?;
     let result = self.apply_snapshot(snapshot);
     result.map_err(|e| {
       format!(

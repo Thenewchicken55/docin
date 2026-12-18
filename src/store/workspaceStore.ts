@@ -58,6 +58,7 @@ export interface WorkspaceState {
     projectName?: string
   ) => void;
   mergeWorkspace: (files: DocumentFile[]) => MergeResult;
+  reconcileExternalWorkspace: (files: DocumentFile[]) => void;
   applyProjectSettings: (settings: Partial<ProjectSettings>) => void;
   markSaved: (path?: string | null) => void;
   acknowledgeSaved: (files: DocumentFile[]) => void;
@@ -310,6 +311,53 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         });
         return result;
       },
+
+      reconcileExternalWorkspace: (externalFiles) => set(state => {
+        const dirty = new Set(state.dirtyPaths);
+        const deleted = new Set(state.pendingDeletions);
+        const localByPath = new Map(state.files.map(file => [file.path, file]));
+        const unchanged = (local: DocumentFile, external: DocumentFile) =>
+          local.content === external.content
+          && (local.image?.mime ?? null) === (external.image?.mime ?? null)
+          && (local.image?.data ?? null) === (external.image?.data ?? null);
+        const merged: DocumentFile[] = [];
+        for (const external of externalFiles) {
+          if (deleted.has(external.path)) continue;
+          const local = localByPath.get(external.path);
+          if (local && (dirty.has(external.path) || unchanged(local, external))) {
+            merged.push(local);
+          } else {
+            merged.push(external);
+          }
+        }
+        const present = new Set(merged.map(file => file.path));
+        for (const local of state.files) {
+          if (!present.has(local.path) && dirty.has(local.path)) {
+            merged.push(local);
+            present.add(local.path);
+          }
+        }
+        const markdownPaths = merged.filter(file => isMarkdownPath(file.path)).map(file => file.path);
+        const fileIds: Record<string, number> = Object.fromEntries(
+          merged.map(file => [file.path, state.fileIds[file.path] ?? ++nextFileId])
+        );
+        const compositionPaths = [
+          ...state.compositionPaths.filter(path => markdownPaths.includes(path)),
+          ...markdownPaths.filter(path => !state.compositionPaths.includes(path)),
+        ];
+        const dirtyPaths = state.dirtyPaths.filter(path => present.has(path));
+        return {
+          files: merged,
+          fileIds,
+          compositionPaths,
+          dirtyPaths,
+          isDirty: dirtyPaths.length > 0 || state.pendingDeletions.length > 0,
+          selectedPath:
+            state.selectedPath && present.has(state.selectedPath)
+              ? state.selectedPath
+              : merged[0]?.path ?? null,
+        };
+      }),
 
       applyProjectSettings: (settings) => set(settings),
 

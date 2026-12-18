@@ -80,8 +80,10 @@ interrupt another open Docin tab. Document contents are not stored in the servic
 
 **Desktop:** use **File → Open Workspace Folder...**, or **Save** to create a new workspace.
 The selected folder's `project.json` and `docs/` files are authoritative; Save/auto-save writes
-the whole workspace there. Detected external changes block overwrites. Reopen the folder each
-session; the startup browser-local copy is recovery only, not a restored filesystem grant.
+the whole workspace there. Before saving, Docin brings in external changes to files that are
+clean in Docin and retries the save. A save stops if a file edited in Docin also changed outside.
+Reopen the folder each session; the startup browser-local copy is recovery only, not a restored
+filesystem grant.
 Switching, replacing imports, and closing with unsaved changes offer Save/Discard/Cancel.
 
 **Web:** **Save** (Ctrl+S on Windows/Linux) chooses a writable project folder where supported,

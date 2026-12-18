@@ -4,6 +4,7 @@ fn main() {
       "open_workspace_folder",
       "create_workspace_folder",
       "save_workspace",
+      "reload_workspace",
       "import_project_folder",
       "git_status",
       "git_fetch",
