@@ -7,7 +7,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 | Issue | Title | Resolution |
 |---|---|---|
 | #5 | exe flagged as malicious in virusTotal | Pending |
-| #6 | deploy in web | Pending |
+| #6 | deploy in web | Fixed in PR for issue #6: added Vercel build/output/rewrite/header config and web deployment docs |
 | #7 | add note/important blocks | Fixed in PR for issue #7: callout markers match any case and spacing, work with content on the marker line and in plain paragraphs, and keep priority colors/labels |
 | #8 | the images should get a caption rendered | Fixed in PR for issue #8: Markdig figure blocks render as `<figure>` with styled `<figcaption>`, legacy italic captions get caption styling, and both receive `figure-N` anchors and linter/figure-picker support |
 | #9 | remove 5 MB upload limit | Fixed in PR for issue #9: removed per-file, metadata, count and aggregate project/archive limits across web, desktop and migration paths |

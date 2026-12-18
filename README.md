@@ -256,6 +256,12 @@ ls src-tauri/target/release/bundle/
 # - Verify file operations (create, rename, delete)
 ```
 
+## Deploy the web app
+
+The web build is a static `dist/` site. A `vercel.json` is included for Vercel; see
+[docs/deployment.md](docs/deployment.md) for Vercel import settings, CLI deployment and
+browser-only limitations.
+
 ## Roadmap
 
 ### Phase 1 — Authoring MVP ✅
