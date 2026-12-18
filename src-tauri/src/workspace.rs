@@ -177,7 +177,7 @@ fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, V
 fn read_bytes(dir: &Dir, name: &str) -> Result<Vec<u8>, String> {
   let mut options = OpenOptions::new();
   options.read(true).follow(FollowSymlinks::No);
-  let file = dir.open_with(name, &options).map_err(|e| err(name, e))?;
+  let mut file = dir.open_with(name, &options).map_err(|e| err(name, e))?;
   if !file.metadata().map_err(|e| err(name, e))?.is_file() {
     return Err(format!("{name} is not a regular file"));
   }
