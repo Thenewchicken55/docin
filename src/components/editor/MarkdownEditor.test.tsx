@@ -357,4 +357,31 @@ describe('MarkdownEditor', () => {
     expect(useWorkspaceStore.getState().files.find((file) => file.path === mockFile.path)?.content)
       .toBe(mockFile.content);
   });
+
+  it('keeps editor and preview scroll positions proportional in split mode', async () => {
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    const editorScroller = view.scrollDOM;
+    const preview = container.querySelector<HTMLDivElement>('.editor-preview-panel');
+    if (!preview) throw new Error('Preview panel is not mounted.');
+
+    const setScrollMetrics = (element: HTMLElement, scrollHeight: number, clientHeight: number) => {
+      Object.defineProperty(element, 'scrollHeight', { configurable: true, value: scrollHeight });
+      Object.defineProperty(element, 'clientHeight', { configurable: true, value: clientHeight });
+    };
+    setScrollMetrics(editorScroller, 200, 100);
+    setScrollMetrics(preview, 400, 100);
+    editorScroller.scrollTop = 50;
+    preview.scrollTop = 0;
+
+    act(() => { editorScroller.dispatchEvent(new Event('scroll')); });
+    expect(preview.scrollTop).toBe(150);
+
+    await act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
+    preview.scrollTop = 300;
+    act(() => { preview.dispatchEvent(new Event('scroll')); });
+    expect(editorScroller.scrollTop).toBe(100);
+  });
 });

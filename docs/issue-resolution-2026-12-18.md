@@ -11,7 +11,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 | #7 | add note/important blocks | Pending |
 | #8 | the images should get a caption rendered | Pending |
 | #9 | remove 5 MB upload limit | Pending |
-| #10 | make the split panel scroll sync | Pending |
+| #10 | make the split panel scroll sync | Fixed in PR for issue #10: proportional scroll sync between source and preview in split mode |
 | #11 | inserting image with caption doesn't use markdig formats | Pending |
 | #12 | download composed | Pending |
 | #13 | git integrations | Pending |
