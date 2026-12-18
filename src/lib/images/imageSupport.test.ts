@@ -16,6 +16,11 @@ describe("imageSupport", () => {
       expect(createImageEntry("image.png", "Description", markdown).figureNumber).toBe(3);
     });
 
+    it("numbers after Markdig figure captions too", () => {
+      const markdown = "^^^\n![third](third.png)\n^^^ Figure 3: Third figure";
+      expect(createImageEntry("image.png", "Description", markdown).figureNumber).toBe(4);
+    });
+
     it("starts independently for empty or separate documents", () => {
       const firstDocument = createImageEntry("/first.png", "First", "");
       const secondDocument = createImageEntry("/second.png", "Second", "*Figure 8: Existing*");
@@ -27,6 +32,15 @@ describe("imageSupport", () => {
     it("uses an explicitly supplied caption", () => {
       const entry = createImageEntry("/assets/example.png", "System architecture", "", "Architecture overview");
       expect(entry.caption).toBe("Figure 1: Architecture overview");
+    });
+  });
+
+  describe("extractFigureCaptions", () => {
+    it("extracts Markdig figure captions and ignores fenced examples", () => {
+      const markdown = "^^^\n![pic](pic.png)\n^^^ Figure 2: Real *caption*\n\n```md\n^^^ Figure 9: Example\n```";
+      expect(extractFigureCaptions(markdown)).toEqual([
+        { figureNumber: 2, caption: "Real *caption*" },
+      ]);
     });
   });
 

@@ -30,6 +30,37 @@ describe('MarkdownPreview reference targets', () => {
   });
 });
 
+describe('MarkdownPreview figure captions', () => {
+  it('renders Markdig figure blocks with a caption and figure anchor', () => {
+    const { container } = render(
+      <MarkdownPreview content={'^^^\n![Diagram](images/pic.png)\n^^^ Figure 1: *System* **overview**\n\n[Jump](#figure-1)'} />,
+    );
+    const figure = container.querySelector('figure.md-figure');
+    const caption = figure?.querySelector('figcaption.md-figure-caption');
+    expect(figure).toBeInTheDocument();
+    expect(figure?.querySelector('img')).toHaveAttribute('alt', 'Diagram');
+    expect(caption).toHaveTextContent('Figure 1: System overview');
+    expect(caption).toHaveAttribute('id', 'figure-1');
+    expect(caption?.querySelector('em')).toHaveTextContent('System');
+    expect(screen.getByRole('link', { name: 'Jump' })).toHaveAttribute('href', '#figure-1');
+  });
+
+  it('marks legacy italic figure captions for figure styling and anchors', () => {
+    const { container } = render(<MarkdownPreview content={'![Shot](shot.png)\n\n*Figure 2: Legacy caption*'} />);
+    const caption = screen.getByText('Figure 2: Legacy caption');
+    expect(caption.tagName).toBe('EM');
+    expect(caption).toHaveClass('md-figure-caption');
+    expect(caption).toHaveAttribute('id', 'figure-2');
+    expect(container.querySelector('img')).toHaveAttribute('alt', 'Shot');
+  });
+
+  it('leaves unclosed figure markers as plain text', () => {
+    const { container } = render(<MarkdownPreview content={'^^^\nNot a closed figure'} />);
+    expect(container.querySelector('figure')).not.toBeInTheDocument();
+    expect(screen.getByText(/Not a closed figure/)).toBeInTheDocument();
+  });
+});
+
 describe('MarkdownPreview fenced code', () => {
   it('renders highlighted language fences in valid pre/code elements', async () => {
     const { container } = render(<MarkdownPreview content={'```javascript\nconst answer = 42;\n```'} />);

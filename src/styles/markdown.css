@@ -144,3 +144,26 @@
 [data-theme="light"] .md-preview .md-code-block-wrapper .hljs-addition {
   color: #116329;
 }
+
+.md-preview .md-figure {
+  margin: 1em 0;
+  text-align: center;
+}
+
+.md-preview .md-figure img {
+  display: block;
+  margin: 0 auto;
+}
+
+.md-preview .md-figure-caption {
+  display: block;
+  margin: 0.4em 0 1em;
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  text-align: center;
+}
+
+.md-preview .md-figure .md-figure-caption {
+  margin: 0.5em 0 0;
+}
+

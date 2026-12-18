@@ -61,6 +61,16 @@ export function extractFigureCaptions(markdown: string): FigureCaption[] {
   const captions: FigureCaption[] = [];
 
   stripFencedCodeBlocks(markdown).split(/\r?\n/).forEach(line => {
+    // Markdig figure caption: the closing ^^^ marker owns the caption line.
+    const markdig = /^\^{3,}\s+Figure\s+(\d+):\s*(.*?)\s*$/.exec(line);
+    if (markdig) {
+      captions.push({
+        figureNumber: Number.parseInt(markdig[1], 10),
+        caption: markdig[2].replace(/\\([\\`*_{}[\]()#+\-.!>|~])/g, '$1').trim(),
+      });
+      return;
+    }
+
     const captionPattern = /\*Figure\s+(\d+):\s*((?:\\.|[^*\\])*)(?:\*|$)/g;
     let match = captionPattern.exec(line);
     while (match) {
