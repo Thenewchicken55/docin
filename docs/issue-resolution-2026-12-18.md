@@ -8,7 +8,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 |---|---|---|
 | #5 | exe flagged as malicious in virusTotal | Pending |
 | #6 | deploy in web | Pending |
-| #7 | add note/important blocks | Pending |
+| #7 | add note/important blocks | Fixed in PR for issue #7: callout markers match any case and spacing, work with content on the marker line and in plain paragraphs, and keep priority colors/labels |
 | #8 | the images should get a caption rendered | Pending |
 | #9 | remove 5 MB upload limit | Fixed in PR for issue #9: removed per-file, metadata, count and aggregate project/archive limits across web, desktop and migration paths |
 | #10 | make the split panel scroll sync | Fixed in PR for issue #10: proportional scroll sync between source and preview in split mode |

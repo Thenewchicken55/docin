@@ -16,34 +16,65 @@ type MarkdownNode = {
   data?: Record<string, unknown>;
 };
 
-const markerPattern = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|ERROR)\](?:[ \t]*\r?\n[ \t]*|[ \t]+|$)/;
+const markerPattern = /^\[!\s*(NOTE|TIP|IMPORTANT|WARNING|CAUTION|ERROR)\s*\](?:[ \t]*\r?\n[ \t]*|[ \t]+|$)/i;
 
-function visit(node: MarkdownNode, source: string): void {
+function calloutData(type: CalloutType) {
+  return {
+    hProperties: {
+      className: ['md-callout', `md-callout-${type.toLowerCase()}`],
+      dataCalloutType: type,
+    },
+  };
+}
+
+/** Strips a leading callout marker and returns its type when the marker is real source text. */
+function takeMarker(node: MarkdownNode, source: string): CalloutType | null {
+  if (node.type !== 'paragraph') return null;
+  const first = node.children?.[0];
+  if (first?.type !== 'text' || typeof first.value !== 'string') return null;
+  const match = markerPattern.exec(first.value);
+  const offset = first.position?.start?.offset;
+  if (!match || offset === undefined) return null;
+  // The AST normalizes escapes, so only accept a marker that is unescaped in the source.
+  const sourceMatch = markerPattern.exec(source.slice(offset));
+  if (!sourceMatch || sourceMatch[1].toUpperCase() !== match[1].toUpperCase()) return null;
+
+  const type = match[1].toUpperCase() as CalloutType;
+  first.value = first.value.slice(match[0].length);
+  if (!first.value) node.children?.shift();
+  if (!node.children?.length) node.children = [];
+  return type;
+}
+
+function visit(node: MarkdownNode, source: string, parent?: MarkdownNode): void {
   if (node.type === 'blockquote') {
-    const firstParagraph = node.children?.[0];
-    const firstText = firstParagraph?.type === 'paragraph' ? firstParagraph.children?.[0] : undefined;
-
-    if (firstParagraph?.type === 'paragraph' && firstText?.type === 'text' && typeof firstText.value === 'string') {
-      const marker = markerPattern.exec(firstText.value);
-      const offset = firstText.position?.start?.offset;
-      if (marker && offset !== undefined && source.startsWith(`[!${marker[1]}]`, offset)) {
-        const type = marker[1] as CalloutType;
-        firstText.value = firstText.value.slice(marker[0].length);
-        if (!firstText.value) firstParagraph.children?.shift();
-        if (!firstParagraph.children?.length) node.children?.shift();
-
-        node.data = {
-          ...node.data,
-          hProperties: {
-            className: ['md-callout', `md-callout-${type.toLowerCase()}`],
-            dataCalloutType: type,
-          },
-        };
+    const first = node.children?.[0];
+    if (first?.type === 'paragraph') {
+      const type = takeMarker(first, source);
+      if (type) {
+        if (!first.children?.length) node.children?.shift();
+        node.data = { ...node.data, ...calloutData(type) };
       }
     }
   }
 
-  node.children?.forEach(child => visit(child, source));
+  if (node.type === 'paragraph' && parent?.type === 'root' && node.children) {
+    const type = takeMarker(node, source);
+    if (type && parent.children) {
+      const index = parent.children.indexOf(node);
+      if (index !== -1) {
+        parent.children[index] = {
+          type: 'blockquote',
+          children: node.children.length ? [node] : [],
+          position: node.position,
+          data: calloutData(type),
+        };
+        return;
+      }
+    }
+  }
+
+  node.children?.forEach(child => visit(child, source, node));
 }
 
 export const remarkCallouts: Plugin<[], Root> = () => (tree, file) => {
