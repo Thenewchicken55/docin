@@ -1,8 +1,10 @@
-import { useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import type { DocumentFile } from '../../types/workspace';
 import { isMarkdownPath } from '../../lib/project/format';
 import { buildProjectComposition } from '../../lib/workspace/composition';
+
+const MarkdownPreview = lazy(() => import('../../lib/markdown/renderer').then(module => ({ default: module.MarkdownPreview })));
 
 type CompositionModalProps = {
   isOpen: boolean;
@@ -52,15 +54,13 @@ export function CompositionModal({
       const base = fileName.trim().replace(/(?:\.md)+$/i, '').toLowerCase().replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^[.-]+|[.-]+$/g, '') || 'composed-document';
       const url = URL.createObjectURL(new Blob([composedContent], { type: 'text/markdown;charset=utf-8' }));
       const link = document.createElement('a');
-      try {
-        link.href = url;
-        link.download = `${base}.md`;
-        document.body.appendChild(link);
-        link.click();
-      } finally {
-        link.remove();
-        URL.revokeObjectURL(url);
-      }
+      link.href = url;
+      link.download = `${base}.md`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoking synchronously can cancel the download in Chromium before it reads the blob.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setFeedback({ error: false, message: 'Markdown download started.' });
     } catch (error) {
       setFeedback({ error: true, message: `Could not download composition: ${String(error)}` });
@@ -122,8 +122,16 @@ export function CompositionModal({
             <div className="composition-section">
               <h3>Preview</h3>
               {!composition.ok && <p role="alert">{composition.error}</p>}
-              <pre className="composed-preview">{composedContent.trim() ? composedContent : (selectedFiles.length ? 'Selected files are empty.' : 'No files selected')}</pre>
-              {composition.ok && composition.warnings.length > 0 && <ul aria-label="Composition warnings">{composition.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+              {composedContent.trim() ? (
+                <div className="composed-preview composed-preview-rendered">
+                  <Suspense fallback={<p role="status">Loading preview...</p>}>
+                    <MarkdownPreview content={composedContent} />
+                  </Suspense>
+                </div>
+              ) : (
+                <pre className="composed-preview">{selectedFiles.length ? 'Selected files are empty.' : 'No files selected'}</pre>
+              )}
+              {composition.ok && composition.warnings.length > 0 && <ul className="composition-warnings" aria-label="Composition warnings">{composition.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
               {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
             </div>
           </div>
