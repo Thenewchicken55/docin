@@ -81,6 +81,8 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const syncingRef = useRef<'editor' | 'preview' | null>(null);
   const [configuration] = useState(() => new Compartment());
   const [extensions] = useState(createExtensions);
   const cacheRef = useRef({
@@ -179,6 +181,43 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
     }
   }, [settings, extensions, configuration, workspaceRevision, path, identity]);
 
+  useEffect(() => {
+    if (visibleMode !== 'split') return;
+    const view = viewRef.current;
+    const preview = previewRef.current;
+    if (!view || !preview) return;
+
+    /** Scroll positions are matched proportionally so both panels stay aligned. */
+    const applyRatio = (source: HTMLElement, target: HTMLElement) => {
+      const sourceMax = source.scrollHeight - source.clientHeight;
+      const ratio = sourceMax > 0 ? source.scrollTop / sourceMax : 0;
+      const targetMax = target.scrollHeight - target.clientHeight;
+      const next = ratio * Math.max(0, targetMax);
+      if (Math.abs(target.scrollTop - next) > 1) target.scrollTop = next;
+    };
+
+    const syncEditor = () => {
+      if (syncingRef.current === 'preview') return;
+      syncingRef.current = 'editor';
+      applyRatio(view.scrollDOM, preview);
+      requestAnimationFrame(() => { if (syncingRef.current === 'editor') syncingRef.current = null; });
+    };
+    const syncPreview = () => {
+      if (syncingRef.current === 'editor') return;
+      syncingRef.current = 'preview';
+      applyRatio(preview, view.scrollDOM);
+      requestAnimationFrame(() => { if (syncingRef.current === 'preview') syncingRef.current = null; });
+    };
+
+    view.scrollDOM.addEventListener('scroll', syncEditor, { passive: true });
+    preview.addEventListener('scroll', syncPreview, { passive: true });
+    return () => {
+      view.scrollDOM.removeEventListener('scroll', syncEditor);
+      preview.removeEventListener('scroll', syncPreview);
+      syncingRef.current = null;
+    };
+  }, [visibleMode, path, identity]);
+
   const handleInsert = useCallback(
     (value: string) => {
       const view = viewRef.current;
@@ -267,7 +306,7 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
         </div>
 
         {(visibleMode === 'preview' || visibleMode === 'split') && (
-          <div className="editor-panel editor-preview-panel">
+          <div className="editor-panel editor-preview-panel" ref={previewRef}>
             <Suspense fallback={<p role="status">Loading preview...</p>}>
               <MarkdownPreview content={content} className="preview-content" onNavigate={onNavigate} resolveImage={resolveImage} />
             </Suspense>
