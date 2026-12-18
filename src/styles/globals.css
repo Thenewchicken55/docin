@@ -1495,6 +1495,18 @@ button {
   color: var(--text-secondary);
 }
 
+.composed-preview-rendered {
+  white-space: normal;
+  color: var(--text-primary);
+}
+
+.composition-warnings {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--warning);
+  font-size: 12px;
+}
+
 .modal-footer {
   padding: 16px 20px;
   border-top: 1px solid var(--border);

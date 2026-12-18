@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CompositionModal } from './CompositionModal';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -82,18 +82,40 @@ describe('CompositionModal', () => {
     expect(onTogglePath).toHaveBeenCalledWith('docs/guide.md');
   });
 
-  it('copies the same composed bytes as preview and reports clipboard rejection', async () => {
+  it('renders composed Markdown and copies the exact composed bytes, reporting clipboard rejection', async () => {
     const user = userEvent.setup();
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     render(<CompositionModal {...defaultProps} isOpen selectedPaths={mockFiles.map(file => file.path)} />);
     const content = '# Introduction\n\n# Guide';
-    expect(document.querySelector('.composed-preview')?.textContent).toBe(content);
+    expect(await screen.findByRole('heading', { name: 'Introduction' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Guide' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy to Clipboard' }));
     expect(write).toHaveBeenCalledWith(content);
     expect(screen.getByRole('status')).toHaveTextContent('Composition copied');
     write.mockRejectedValueOnce(new Error('Permission denied'));
     await user.click(screen.getByRole('button', { name: 'Copy to Clipboard' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Permission denied');
+  });
+
+  it('keeps the download blob URL alive after clicking the link', async () => {
+    vi.useFakeTimers();
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:composed');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      render(<CompositionModal {...defaultProps} isOpen />);
+      fireEvent.click(screen.getByRole('button', { name: 'Download .md' }));
+      expect(create).toHaveBeenCalledOnce();
+      expect(click).toHaveBeenCalledOnce();
+      expect(revoke).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(revoke).toHaveBeenCalledWith('blob:composed');
+    } finally {
+      vi.useRealTimers();
+      click.mockRestore();
+      revoke.mockRestore();
+      create.mockRestore();
+    }
   });
 
   it('offers bulk selection, excludes text files and disables empty output', async () => {

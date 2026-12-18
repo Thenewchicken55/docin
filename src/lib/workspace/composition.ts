@@ -147,7 +147,7 @@ export function buildProjectComposition(
   }
   parts.push(source.slice(previous));
   if (localImages > 0) {
-    warnings.add(`${localImages} project image${localImages === 1 ? ' is' : 's are'} referenced by relative path and ${localImages === 1 ? 'is' : 'are'} not embedded in the composition.`);
+    warnings.add(`${localImages} project image${localImages === 1 ? ' uses' : 's use'} a relative path. The downloaded .md only contains Markdown text, so these images are not bundled and will only display where those files also exist.`);
   }
   return { content: parts.join(''), warnings: [...warnings] };
 }
