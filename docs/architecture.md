@@ -191,6 +191,13 @@ setext headings, duplicate suffixes and source positions. Code examples are igno
 The incremental index updates changed files, renames, deletions and workspace revisions;
 the outline, picker, preview and checker share it. Repeated valid links are not errors.
 
+`grammarCheck.ts` runs local grammar/style rules over Markdown prose (repeated words,
+article agreement, common confusions, punctuation spacing) and ignores fenced code, inline
+code, links, URLs and table separators. The Problems panel combines these findings with
+reference errors and can jump to the source line. The CodeMirror editor also enables the
+browser's native `spellcheck`, `autocorrect` and `autocapitalize` attributes on its editable
+surface for inline spelling feedback while typing.
+
 ### Composition
 
 Each explicit composer open selects all current Markdown files; choices remain deliberate

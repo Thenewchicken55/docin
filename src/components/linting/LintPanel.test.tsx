@@ -75,4 +75,13 @@ describe('LintPanel', () => {
     expect(screen.getByText('[@sec:missing]')).toBeInTheDocument();
     expect(screen.getByText('[@fig:1]')).toBeInTheDocument();
   });
+
+  it('renders grammar findings and offers jump-to-line', async () => {
+    const user = userEvent.setup();
+    const onJumpToLine = vi.fn();
+    render(<LintPanel errors={[{ type: 'grammar', reference: 'alot', line: 3, message: 'Use "a lot" instead of "alot".' }]} onJumpToLine={onJumpToLine} />);
+    expect(screen.getByText('Use "a lot" instead of "alot".')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Go to line' }));
+    expect(onJumpToLine).toHaveBeenCalledWith(3);
+  });
 });

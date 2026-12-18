@@ -37,6 +37,7 @@ function createExtensions() {
     foldGutter(),
     search({ top: true }),
     searchFeedback,
+    EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
     keymap.of([
       { key: codeMirrorShortcut('replace'), run: () => useEditorCommands.getState().commands?.replace() ?? false },
       ...searchKeymap,

@@ -39,6 +39,14 @@ function StoreEditor() {
 }
 
 describe('MarkdownEditor', () => {
+  it('enables browser spellcheck, autocorrect and sentence capitalization on the editor surface', () => {
+    const { container } = render(<StoreEditor />);
+    const view = getEditor(container);
+    expect(view.contentDOM).toHaveAttribute('spellcheck', 'true');
+    expect(view.contentDOM).toHaveAttribute('autocorrect', 'on');
+    expect(view.contentDOM).toHaveAttribute('autocapitalize', 'sentences');
+  });
+
   it('switches Markdown and plain-text languages on rename without losing history or interpreting text', () => {
     const { container } = render(<StoreEditor />);
     const view = getEditor(container);

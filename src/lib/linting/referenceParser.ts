@@ -13,7 +13,7 @@ export interface Reference {
 }
 
 export interface LintError {
-  type: 'broken_reference' | 'duplicate_reference' | 'index_error';
+  type: 'broken_reference' | 'duplicate_reference' | 'index_error' | 'grammar';
   reference: string;
   line: number;
   message: string;

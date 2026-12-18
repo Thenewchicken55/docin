@@ -31,7 +31,7 @@ export function LintPanel({ errors, onJumpToLine }: LintPanelProps) {
             <li key={index} className="lint-item">
               <div className="lint-item-header">
                 <span className={`lint-type lint-type-${error.type}`}>
-                  {error.type === 'broken_reference' ? '⚠' : 'ℹ'}
+                  {error.type === 'broken_reference' ? '⚠' : error.type === 'grammar' ? '✎' : 'ℹ'}
                 </span>
                 <span className="lint-line">Ln {error.line}</span>
               </div>
