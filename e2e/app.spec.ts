@@ -45,6 +45,17 @@ test.describe('app shell', () => {
     await expect(page.locator('.preview-content')).toContainText('Still editable after preview.');
   });
 
+  test('edits Markdown directly in the preview panel', async ({ page }) => {
+    await page.locator('.mode-btn', { hasText: 'Preview' }).click();
+    const preview = page.locator('.preview-content');
+    await expect(preview).toHaveAttribute('contenteditable', 'true');
+    await preview.locator('p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Added in preview.');
+    await page.locator('.mode-btn', { hasText: 'Edit' }).click();
+    await expect(page.locator('.cm-content')).toContainText('Added in preview.');
+  });
+
   test('restores an editable source after booting in persisted preview mode', async ({ page }) => {
     await page.locator('.mode-btn', { hasText: 'Preview' }).click();
     await expect.poll(() => page.evaluate(() => {

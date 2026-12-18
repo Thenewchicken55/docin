@@ -259,6 +259,10 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
     applyEdit(applyBlockStyle(view.state.doc.toString(), from, to, style));
   }, [applyEdit]);
 
+  const handlePreviewChange = useCallback((markdown: string) => {
+    if (path) updateFileContent(path, markdown);
+  }, [path, updateFileContent]);
+
   if (!file) {
     return (
       <div className="editor-empty-state">
@@ -343,7 +347,14 @@ export function MarkdownEditor({ file, index, onNavigate }: MarkdownEditorProps)
         {(visibleMode === 'preview' || visibleMode === 'split') && (
           <div className="editor-panel editor-preview-panel" ref={previewRef}>
             <Suspense fallback={<p role="status">Loading preview...</p>}>
-              <MarkdownPreview content={content} className="preview-content" onNavigate={onNavigate} resolveImage={resolveImage} />
+              <MarkdownPreview
+                content={content}
+                className="preview-content"
+                onNavigate={onNavigate}
+                resolveImage={resolveImage}
+                editable={visibleMode === 'preview'}
+                onChange={visibleMode === 'preview' ? handlePreviewChange : undefined}
+              />
             </Suspense>
           </div>
         )}

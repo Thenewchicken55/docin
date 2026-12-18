@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import { undo, undoDepth } from '@codemirror/commands';
@@ -381,6 +381,27 @@ describe('MarkdownEditor', () => {
       .toBe('New file content');
     expect(useWorkspaceStore.getState().files.find((file) => file.path === mockFile.path)?.content)
       .toBe(mockFile.content);
+  });
+
+  it('edits Markdown directly in the preview panel in preview mode', async () => {
+    const user = userEvent.setup();
+    useWorkspaceStore.getState().setEditorMode('preview');
+    const { container } = render(<StoreEditor />);
+    await screen.findByRole('heading', { name: 'Hello World' });
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    expect(preview).toHaveAttribute('contenteditable', 'true');
+
+    preview.querySelector('h1')!.textContent = 'Edited title';
+    fireEvent.input(preview);
+    fireEvent.blur(preview);
+
+    expect(useWorkspaceStore.getState().files[0].content).toBe('# Edited title\n\nThis is a test file.');
+    expect(getEditor(container).state.doc.toString()).toBe('# Edited title\n\nThis is a test file.');
+
+    await user.click(screen.getByRole('button', { name: /split/i }));
+    const splitPreview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    expect(splitPreview).not.toHaveAttribute('contenteditable');
+    expect(splitPreview).toHaveTextContent('Edited title');
   });
 
   it('keeps editor and preview scroll positions proportional in split mode', async () => {

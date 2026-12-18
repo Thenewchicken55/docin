@@ -48,7 +48,8 @@ src/lib/
   files/workspace.ts        starterFiles, getSelectedFile
   files/desktopWorkspace.ts scoped native sessions, snapshots, browser flushes, IO errors
   markdown/headingParser.ts heading extraction + slug rules
-  markdown/renderer.tsx     MarkdownPreview (react-markdown pipeline, heading ids)
+  markdown/renderer.tsx     MarkdownPreview (react-markdown pipeline, heading ids, editable preview)
+  markdown/htmlToMarkdown.ts preview DOM → Markdown serializer for WYSIWYG editing
   linting/referenceParser.ts [@sec:] / [@fig:] extraction and linting
   refs/                     heading/figure reference factory + render helpers
   images/imageSupport.ts    figure entry + Markdown rendering
@@ -131,6 +132,12 @@ documents.
 
 - Editor modes are `edit | split | preview`, stored in the store and switched by the ribbon
   header, the View menu, and ⌘1/⌘2/⌘3.
+- Preview mode is directly editable (WYSIWYG): the preview container is `contenteditable`
+  and edits are serialized back to Markdown by `lib/markdown/htmlToMarkdown.ts` on a short
+  debounce and on blur, updating the source document. The serializer preserves headings,
+  emphasis, links (stripping the preview heading prefix), local image paths, Markdig figure
+  blocks, callouts, lists/task lists, tables, code blocks and Mermaid diagram sources.
+  Split mode keeps the preview read-only.
 - Markdown documents show a Word-like ribbon above the panes. The Home tab has paragraph
   styles (Normal, headings, quote, code block), inline text tools (bold, italic,
   strikethrough, highlight, sub/superscript, inline code) and list/quote toggles; Insert has
