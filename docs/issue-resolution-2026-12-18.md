@@ -16,7 +16,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 | #12 | download composed | Fixed in PR for issue #12: rendered composition preview, delayed blob revoke so downloads complete, clearer image warning |
 | #13 | git integrations | Pending |
 | #14 | WYSIWYG | Pending |
-| #15 | confusing insert figure reference... | Pending |
+| #15 | confusing insert figure reference... | Fixed in PR for issue #15: clearer figure-reference dialog copy and empty state |
 | #16 | add spell check and grammar check | Pending |
 | #17 | ctrl B hides the left panel | Fixed in PR for issue #17: sidebar reveals via menu item or in-editor button |
 | #18 | paragraph tools | Pending |
