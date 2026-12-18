@@ -177,14 +177,12 @@ fn validate_entries(entries: Vec<ProjectFileEntry>) -> Result<BTreeMap<String, V
 fn read_bytes(dir: &Dir, name: &str) -> Result<Vec<u8>, String> {
   let mut options = OpenOptions::new();
   options.read(true).follow(FollowSymlinks::No);
-  let file = dir.open_with(name, &options).map_err(|e| err(name, e))?;
+  let mut file = dir.open_with(name, &options).map_err(|e| err(name, e))?;
   if !file.metadata().map_err(|e| err(name, e))?.is_file() {
     return Err(format!("{name} is not a regular file"));
   }
   let mut bytes = Vec::new();
-  file
-    .read_to_end(&mut bytes)
-    .map_err(|e| err(name, e))?;
+  file.read_to_end(&mut bytes).map_err(|e| err(name, e))?;
   Ok(bytes)
 }
 
@@ -518,7 +516,10 @@ mod tests {
     fs::write(docs.join("large.md"), &contents).unwrap();
     let (session, workspace) = Session::open(dir.path()).unwrap();
     assert_eq!(workspace.entries.len(), 1);
-    assert_eq!(session.baseline.get("docs/large.md").unwrap().len(), contents.len());
+    assert_eq!(
+      session.baseline.get("docs/large.md").unwrap().len(),
+      contents.len()
+    );
 
     let entries: Vec<_> = (0..501)
       .map(|i| entry(&format!("docs/{i}.md"), ""))

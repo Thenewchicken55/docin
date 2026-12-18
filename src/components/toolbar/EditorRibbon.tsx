@@ -83,6 +83,7 @@ export function EditorRibbon({
   const [dialog, setDialog] = useState<'heading' | 'figure' | 'image' | null>(null);
   const dialogTrigger = useRef<HTMLElement | null>(null);
   const inserted = useRef(false);
+  const menuInserted = useRef(false);
 
   const restoreDialogFocus = (event: Event) => {
     event.preventDefault();
@@ -184,12 +185,23 @@ export function EditorRibbon({
                 </button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content className="section-actions" align="start" sideOffset={4} collisionPadding={8}>
+                <DropdownMenu.Content
+                  className="section-actions"
+                  align="start"
+                  sideOffset={4}
+                  collisionPadding={8}
+                  onCloseAutoFocus={event => {
+                    if (!menuInserted.current) return;
+                    event.preventDefault();
+                    menuInserted.current = false;
+                    document.querySelector<HTMLElement>('.cm-content')?.focus();
+                  }}
+                >
                   {CALLOUT_TYPES.map(type => (
                     <DropdownMenu.Item
                       key={type}
                       className="action-button"
-                      onSelect={() => onInsert(insertCallout(type))}
+                      onSelect={() => { menuInserted.current = true; onInsert(insertCallout(type)); }}
                     >
                       {type.charAt(0) + type.slice(1).toLowerCase()}
                     </DropdownMenu.Item>
