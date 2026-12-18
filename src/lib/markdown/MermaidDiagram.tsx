@@ -229,7 +229,7 @@ export function MermaidDiagram({ source }: { source: string }) {
     : state.key === key ? state : { key, status: 'loading' as const };
 
   return (
-    <figure className="md-mermaid">
+    <figure className="md-mermaid" contentEditable={false}>
       {activeState.status === 'ready' && activeState.svg && (
         <div
           className="md-mermaid-svg"

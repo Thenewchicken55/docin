@@ -4,10 +4,11 @@ import remarkGfm from 'remark-gfm';
 import type rehypeHighlight from 'rehype-highlight';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Components } from 'react-markdown';
-import { Children, cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { remarkHeadingIds } from './headingParser';
 import { CALLOUT_TYPES, remarkCallouts } from './callouts';
 import { remarkFigures } from './figures';
+import { htmlToMarkdown } from './htmlToMarkdown';
 import { MermaidDiagram } from './MermaidDiagram';
 
 const markdownSchema = {
@@ -86,11 +87,33 @@ type MarkdownPreviewProps = {
   onNavigate?: (href: string) => boolean;
   /** Maps a Markdown image source to a display URL, or null when it is missing. */
   resolveImage?: (src: string) => string | null;
+  /** When true, edits made directly in the preview are serialized back to Markdown. */
+  editable?: boolean;
+  onChange?: (content: string) => void;
 };
 
-export function MarkdownPreview({ content, className, onNavigate, resolveImage }: MarkdownPreviewProps) {
+export function MarkdownPreview({ content, className, onNavigate, resolveImage, editable = false, onChange }: MarkdownPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputTimer = useRef<number | null>(null);
+  const currentMarkdown = useRef(content);
+  const [renderState, setRenderState] = useState({
+    content,
+    source: content,
+    skipContent: null as string | null,
+    key: 0,
+  });
   const prefix = `user-content-${useId().replace(/:/g, '')}-`;
+  const renderedContent = renderState.content;
+
+  // Keep the rendered DOM stable while the user edits it; resync only when the
+  // incoming Markdown changes externally or the preview leaves edit mode.
+  const needsExternalSync = editable
+    ? content !== renderState.skipContent
+      && (content !== renderState.source || renderState.skipContent !== null)
+    : renderState.skipContent !== null || renderState.source !== content;
+  if (needsExternalSync) {
+    setRenderState({ content, source: content, skipContent: null, key: renderState.key + 1 });
+  }
   const previewComponents = useMemo<Components>(() => ({
     ...components,
     a: ({ href, children, node: _node, ...props }) => {
@@ -117,16 +140,16 @@ export function MarkdownPreview({ content, className, onNavigate, resolveImage }
       if (resolveImage && typeof src === 'string' && src) {
         const resolved = resolveImage(src);
         if (resolved === null) {
-          return <span className="md-image-missing" title={src}>Image not found: {src}</span>;
+          return <span className="md-image-missing" title={src} data-src={src} data-alt={alt ?? ''}>Image not found: {src}</span>;
         }
-        return <img {...props} src={resolved} alt={alt ?? ''} />;
+        return <img {...props} src={resolved} alt={alt ?? ''} data-markdown-src={src} />;
       }
-      return <img {...props} src={src} alt={alt ?? ''} />;
+      return <img {...props} src={src} alt={alt ?? ''} data-markdown-src={typeof src === 'string' ? src : undefined} />;
     },
   }), [prefix, onNavigate, resolveImage]);
   const [highlight, setHighlight] = useState<typeof rehypeHighlight | null>(null);
   const [highlightError, setHighlightError] = useState(false);
-  const hasHighlightableFence = [...content.matchAll(/^[ \t]*(?:```|~~~)[ \t]*([^\s`~]*)/gm)]
+  const hasHighlightableFence = [...renderedContent.matchAll(/^[ \t]*(?:```|~~~)[ \t]*([^\s`~]*)/gm)]
     .some(match => Boolean(match[1]) && !/^(?:text|plain|plaintext|mermaid)$/i.test(match[1]));
 
   useEffect(() => {
@@ -136,7 +159,33 @@ export function MarkdownPreview({ content, className, onNavigate, resolveImage }
       if (!disposed) setHighlight(() => module.default);
     }).catch(() => { if (!disposed) setHighlightError(true); });
     return () => { disposed = true; };
-  }, [content, hasHighlightableFence, highlight, highlightError]);
+  }, [renderedContent, hasHighlightableFence, highlight, highlightError]);
+
+  const emitEdit = useCallback(() => {
+    if (inputTimer.current !== null) {
+      window.clearTimeout(inputTimer.current);
+      inputTimer.current = null;
+    }
+    if (!containerRef.current || !onChange) return;
+    const markdown = htmlToMarkdown(containerRef.current);
+    if (markdown === currentMarkdown.current) return;
+    currentMarkdown.current = markdown;
+    setRenderState(prev => ({ ...prev, skipContent: markdown }));
+    onChange(markdown);
+  }, [onChange]);
+
+  useEffect(() => {
+    currentMarkdown.current = renderState.content;
+  }, [renderState.content]);
+
+  const handleInput = () => {
+    if (inputTimer.current !== null) window.clearTimeout(inputTimer.current);
+    inputTimer.current = window.setTimeout(emitEdit, 250);
+  };
+
+  useEffect(() => () => {
+    if (inputTimer.current !== null) window.clearTimeout(inputTimer.current);
+  }, []);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -146,12 +195,23 @@ export function MarkdownPreview({ content, className, onNavigate, resolveImage }
         else if (caption.id.startsWith('figure-')) caption.removeAttribute('id');
       });
     }
-  }, [content]);
+  }, [renderedContent, renderState.key]);
 
   return (
-    <div ref={containerRef} data-heading-prefix={prefix} className={`md-preview ${className ?? ''}`}>
+    <div
+      ref={containerRef}
+      data-heading-prefix={prefix}
+      className={`md-preview ${className ?? ''}`}
+      contentEditable={editable || undefined}
+      suppressContentEditableWarning={editable || undefined}
+      spellCheck={editable || undefined}
+      data-editable={editable ? 'true' : undefined}
+      onInput={editable ? handleInput : undefined}
+      onBlur={editable ? emitEdit : undefined}
+    >
       {highlightError && <p role="status">Syntax highlighting could not load; code is shown as plain text.</p>}
       <ReactMarkdown
+        key={renderState.key}
         remarkPlugins={[remarkGfm, remarkFigures, remarkCallouts, remarkHeadingIds]}
         rehypePlugins={[
           [rehypeSanitize, { ...markdownSchema, clobberPrefix: prefix }],
@@ -159,7 +219,7 @@ export function MarkdownPreview({ content, className, onNavigate, resolveImage }
         ]}
         components={previewComponents}
       >
-        {content}
+        {renderedContent}
       </ReactMarkdown>
     </div>
   );

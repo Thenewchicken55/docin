@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MarkdownPreview } from './renderer';
 
 describe('MarkdownPreview reference targets', () => {
@@ -180,5 +180,69 @@ describe('MarkdownPreview typed callouts', () => {
     expect(container.querySelector('.md-callout')).not.toBeInTheDocument();
     expect(screen.getByText(/^\[!NOTE\] Escaped$/)).toBeInTheDocument();
     expect(screen.getByText(/^\[!CUSTOM\] Unknown$/)).toBeInTheDocument();
+  });
+});
+
+describe('MarkdownPreview editable preview', () => {
+  it('keeps the preview read-only unless editable is enabled', () => {
+    const { container } = render(<MarkdownPreview content="# Read only" />);
+    const preview = container.querySelector('.md-preview');
+    expect(preview).not.toHaveAttribute('contenteditable');
+    expect(preview).not.toHaveAttribute('data-editable');
+  });
+
+  it('serializes direct preview edits back to Markdown on blur', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <MarkdownPreview content={'# Title\n\nBody with **bold**.'} editable onChange={onChange} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    expect(preview).toHaveAttribute('contenteditable', 'true');
+    expect(preview).toHaveAttribute('data-editable', 'true');
+
+    const heading = preview.querySelector('h1')!;
+    heading.textContent = 'Changed title';
+    fireEvent.input(preview);
+    fireEvent.blur(preview);
+
+    expect(onChange).toHaveBeenCalledWith('# Changed title\n\nBody with **bold**.');
+  });
+
+  it('debounces input events and resyncs when external content changes', () => {
+    vi.useFakeTimers();
+    try {
+      const onChange = vi.fn();
+      const { container, rerender } = render(
+        <MarkdownPreview content={'# Title'} editable onChange={onChange} />,
+      );
+      const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+      preview.querySelector('h1')!.textContent = 'Edited';
+      fireEvent.input(preview);
+      expect(onChange).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(250); });
+      expect(onChange).toHaveBeenCalledWith('# Edited');
+
+      rerender(<MarkdownPreview content={'# External change'} editable onChange={onChange} />);
+      expect(screen.getByRole('heading', { name: 'External change' })).toBeInTheDocument();
+      expect(preview.querySelector('h1')).toHaveTextContent('External change');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('resyncs to the latest content when edit mode turns off', () => {
+    const onChange = vi.fn();
+    const { container, rerender } = render(
+      <MarkdownPreview content={'# Title\n\nBody'} editable onChange={onChange} />,
+    );
+    const preview = container.querySelector<HTMLDivElement>('.md-preview')!;
+    preview.querySelector('h1')!.textContent = 'Edited';
+    fireEvent.blur(preview);
+    expect(onChange).toHaveBeenCalledWith('# Edited\n\nBody');
+
+    rerender(<MarkdownPreview content={'# Edited\n\nBody'} editable={false} onChange={onChange} />);
+    const synced = container.querySelector<HTMLDivElement>('.md-preview')!;
+    expect(synced).not.toHaveAttribute('contenteditable');
+    expect(synced.querySelector('h1')).toHaveTextContent('Edited');
   });
 });
