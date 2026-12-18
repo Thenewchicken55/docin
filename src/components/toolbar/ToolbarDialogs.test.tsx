@@ -58,6 +58,7 @@ describe('ReferencePickerDialog', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Figure reference' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Pick a figure caption from this document to insert a link to it');
     await user.click(screen.getByRole('button', { name: 'Figure 4: Actual caption' }));
 
     expect(onInsert).toHaveBeenCalledWith('[Figure 4: Actual caption](#figure-4)');
@@ -77,7 +78,7 @@ describe('ReferencePickerDialog', () => {
 
     const trigger = screen.getByRole('button', { name: 'Figure reference' });
     await user.click(trigger);
-    expect(screen.getByRole('status')).toHaveTextContent('No figures are available in this document.');
+    expect(screen.getByRole('status')).toHaveTextContent('No figures are available in this document yet.');
     expect(screen.queryByRole('button', { name: /Figure \d+:/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 

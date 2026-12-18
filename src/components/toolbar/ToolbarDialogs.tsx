@@ -77,7 +77,9 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open:
         <Dialog.Content className="dialog-content" aria-describedby={`${id}-description`} onCloseAutoFocus={onCloseAutoFocus}>
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description id={`${id}-description`}>
-            Select {kind === 'heading' && index ? 'a workspace heading' : 'an item from this document'} to insert its reference.
+            {kind === 'figure'
+              ? 'Pick a figure caption from this document to insert a link to it (for example: Figure 1).'
+              : `Select ${index ? 'a workspace heading' : 'an item from this document'} to insert its reference.`}
           </Dialog.Description>
           {kind === 'heading' && index && <>
             <label htmlFor={`${id}-search`}>Search headings or file paths</label>
@@ -86,12 +88,12 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open:
             {index.error && <p role="alert">{index.error}</p>}
           </>}
           {targets.length ? (
-            <ul aria-label={title}>
+            <ul aria-label={title} className="reference-picker-list">
               {targets.filter(target => target.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(target => (
                 <li key={target.key}>
                   <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button reference-picker-item"
                     disabled={kind === 'heading' && index?.loading}
                     onClick={() => chooseTarget(target.value)}
                   >
@@ -101,7 +103,11 @@ export function ReferencePickerDialog({ kind, markdown, trigger, onInsert, open:
               ))}
             </ul>
           ) : !(kind === 'heading' && (index?.loading || index?.error)) && (
-            <p role="status">No {kind === 'heading' ? 'headings' : 'figures'} are available in {kind === 'heading' && index ? 'this workspace' : 'this document'}.</p>
+            <p role="status">
+              {kind === 'figure'
+                ? 'No figures are available in this document yet. Insert a figure first, then you can reference it here.'
+                : `No headings are available in ${index ? 'this workspace' : 'this document'}.`}
+            </p>
           )}
           {query && targets.length > 0 && !targets.some(target => target.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <p role="status">No matching headings.</p>}
           <div className="dialog-actions">
