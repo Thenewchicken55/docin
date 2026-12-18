@@ -114,7 +114,7 @@ describe('ImageEntryDialog', () => {
     await user.click(screen.getByRole('button', { name: /^Insert figure$/i }));
 
     expect(onInsert).toHaveBeenCalledWith(
-      '![Diagram \\[one\\]](<https://example.com/image.png>)\n\n*Figure 3: Diagram overview*',
+      '^^^\n![Diagram \\[one\\]](<https://example.com/image.png>)\n^^^ Figure 3: Diagram overview',
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

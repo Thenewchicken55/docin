@@ -109,5 +109,6 @@ export function renderImageEntry(entry: ImageEntry): string {
   const alt = escapeMarkdownText(entry.alt);
   const src = entry.src.trim().replace(/\\/g, '%5C').replace(/</g, '%3C').replace(/>/g, '%3E').replace(/\s/g, '%20');
   const caption = escapeMarkdownText(entry.caption);
-  return `![${alt}](<${src}>)\n\n*${caption}*`;
+  // Markdig Figures extension: fenced ^^^ block with the caption after the closing marker.
+  return `^^^\n![${alt}](<${src}>)\n^^^ ${caption}`;
 }

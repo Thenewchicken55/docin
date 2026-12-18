@@ -113,7 +113,8 @@ memory; project serialization (`serializeProject`/`parseProject`), zip/folder we
 and the native Tauri session all treat image entries as binary payloads rather than text.
 Uploads enter through the Insert Figure dialog, or paste/drop in the editor
 (`src/lib/editor/mediaInsert.ts`), which allocates a unique path under `docs/images/` and
-inserts `![alt](relative/path.png)` into the Markdown.
+inserts a Markdig figure block (`^^^`, `![alt](relative/path.png)`, `^^^ Figure N: caption`)
+into the Markdown.
 
 `resolveProjectImagePath` maps a Markdown `src` to a workspace path by trying the
 document-relative candidate first, then the `docs/` root candidate, and only when the target
@@ -179,7 +180,7 @@ The deferred editor still exceeds Vite's 500 KB warning threshold; no warning li
 App.tsx: deferred changed-file index + selected-document lint debounce
   → lintReferences(markdown, path, workspaceIndex)
       extractReferences       standard links, definitions and structural legacy tokens
-      extractDefinedTargets   canonical headings + document-local "*Figure N:" captions
+      extractDefinedTargets   canonical headings + document-local Markdig / legacy figure captions
   → LintError[] (broken_reference | duplicate_reference)
   → LintPanel; the panel is rendered only when errors.length > 0 and takes 22% of the width
 ```

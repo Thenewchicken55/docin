@@ -12,7 +12,7 @@ This pass addresses the open issues on `Thenewchicken55/docin`. Each issue (or c
 | #8 | the images should get a caption rendered | Fixed in PR for issue #8: Markdig figure blocks render as `<figure>` with styled `<figcaption>`, legacy italic captions get caption styling, and both receive `figure-N` anchors and linter/figure-picker support |
 | #9 | remove 5 MB upload limit | Fixed in PR for issue #9: removed per-file, metadata, count and aggregate project/archive limits across web, desktop and migration paths |
 | #10 | make the split panel scroll sync | Fixed in PR for issue #10: proportional scroll sync between source and preview in split mode |
-| #11 | inserting image with caption doesn't use markdig formats | Pending |
+| #11 | inserting image with caption doesn't use markdig formats | Fixed in PR for issue #11: figure insertion now writes Markdig `^^^` figure blocks with the caption after the closing marker, accepted by the preview, linter and figure picker |
 | #12 | download composed | Fixed in PR for issue #12: rendered composition preview, delayed blob revoke so downloads complete, clearer image warning |
 | #13 | git integrations | Pending |
 | #14 | WYSIWYG | Pending |
